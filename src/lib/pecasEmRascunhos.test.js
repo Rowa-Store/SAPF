@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lerPecas, lerNumeros, pecasDoRascunho, grupoDoRascunho, ordenarTamanhos, montarRelatorio } from './pecasEmRascunhos.js';
+import { lerPecas, lerNumeros, pecasDoRascunho, grupoDoRascunho, ordenarTamanhos, montarRelatorio, filtrarRelatorio } from './pecasEmRascunhos.js';
 
 const PECAS = ['Regata Frente Única', 'Top Heart Halter Bicolor'];
 
@@ -68,4 +68,23 @@ test('lerNumeros: rascunhos e pedidos com ou sem #, sem repetidos; o resto é in
     validos: ['#D48213', '#88595', '#D1'],
     invalidos: ['abc', '#D'],
   });
+});
+
+test('filtrarRelatorio: só rascunhos, só pedidos ou os dois; cancelados só com pedidos', () => {
+  const item = { produto: 'Regata Frente Única - Preto', tamanho: 'P', quantidade: 1 };
+  const comPecas = (r) => ({ ...r, pecas: pecasDoRascunho(r, PECAS) });
+  const relatorio = montarRelatorio(
+    [
+      comPecas(rascunho({ nome: '#D1', itens: [item] })),
+      comPecas(rascunho({ nome: '#D2', aberto: false, pedido: { nome: '#2', enviado: false, cancelado: false }, itens: [item] })),
+      comPecas(rascunho({ nome: '#D3', aberto: false, pedido: { nome: '#3', enviado: false, cancelado: true }, itens: [item] })),
+    ],
+    PECAS
+  );
+  const chaves = (tipos) => filtrarRelatorio(relatorio, tipos).grupos.map((g) => g.chave);
+  assert.deepEqual(chaves(['rascunho']), ['aberto']);
+  assert.deepEqual(chaves(['pedido']), ['pendente', 'enviado']);
+  assert.deepEqual(chaves(['rascunho', 'pedido']), ['aberto', 'pendente', 'enviado']);
+  assert.equal(filtrarRelatorio(relatorio, ['rascunho']).cancelados.length, 0);
+  assert.equal(filtrarRelatorio(relatorio, ['pedido']).cancelados.length, 1);
 });
