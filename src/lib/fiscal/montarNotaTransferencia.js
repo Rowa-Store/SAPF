@@ -24,6 +24,7 @@
 //   - Sem frete, sem transportadora, sem pagamento, sem desconto no rodapé.
 
 import { dataBr, separarLogradouro, somenteDigitos, valorMonetario } from '../utils.js';
+import { ORIGEM_MERCADORIA } from './montarNota.js';
 import { escolherNatureza, PAPEIS_NATUREZA } from './naturezaTransferencia.js';
 
 /** `frete_por_conta` "S" = sem ocorrência de transporte (a própria empresa leva). */
@@ -137,6 +138,7 @@ export function montarNotaTransferencia(transferencia, lojas = {}) {
         quantidade: Number(linha.totalQuantity ?? 0),
         valor_unitario: valorMonetario(valorUnitario),
         tipo: 'P',
+        origem: ORIGEM_MERCADORIA,
         // Sem GTIN no item, como na nota de pedido (montarNota.js): a nota
         // pega o GTIN do cadastro, que a conferência deixa vazio antes.
       },

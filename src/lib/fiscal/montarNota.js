@@ -56,6 +56,10 @@ function enderecoDosAtributos(customAttributes, prefixo) {
 
 export const BAIRRO_PADRAO = 'Centro';
 
+// Origem da mercadoria (ICMS) de todo item: 1 — estrangeira, importação
+// direta. Sem ela o Tiny assume 0 (nacional).
+export const ORIGEM_MERCADORIA = '1';
+
 /**
  * Bairro do cliente, lido dos customAttributes do checkout
  * (`billing_neighborhood` / `shipping_neighborhood`). O lado do endereço que
@@ -185,6 +189,7 @@ export function montarNotaAtacado(pedidoShopify, classificacao, opcoes = {}) {
         quantidade: Number(linha.quantity ?? 0),
         valor_unitario: valorMonetario(valorUnitario),
         tipo: 'P',
+        origem: ORIGEM_MERCADORIA,
         // Teste: vazio no lugar de 'SEM GTIN', para ver se o Tiny emite sem
         // precisar do script do /gtin. Se não emitir, voltar para 'SEM GTIN'.
       },
@@ -320,6 +325,7 @@ export function montarNotaVarejo(pedidoShopify) {
         quantidade: Number(linha.quantity ?? 0),
         valor_unitario: valorMonetario(valor(linha.discountedUnitPriceSet ?? linha.originalUnitPriceSet)),
         tipo: 'P',
+        origem: ORIGEM_MERCADORIA,
       },
     };
   });
