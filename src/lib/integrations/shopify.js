@@ -378,6 +378,45 @@ query Rascunhos($limite: Int!, $cursor: String, $busca: String!) {
   }
 }`;
 
+const QUERY_PEDIDOS_COM_ITENS = `
+query PedidosComItens($busca: String!) {
+  orders(first: 100, query: $busca) {
+    nodes {
+      name createdAt displayFulfillmentStatus cancelledAt
+      customer { displayName }
+      events(first: 5, sortKey: CREATED_AT) { nodes { message ... on BasicEvent { action } } }
+      lineItems(first: 250) { nodes { title variantTitle currentQuantity product { title } } }
+    }
+  }
+}`;
+
+const resumoDoPedido = (o) => ({
+  nome: o.name,
+  enviado: o.displayFulfillmentStatus === 'FULFILLED',
+  cancelado: !!o.cancelledAt,
+});
+
+const itemDoRelatorio = (l, quantidade) => ({ produto: l.product?.title ?? l.title, tamanho: l.variantTitle ?? '', quantidade });
+
+/** Rascunho no formato do relatório de peças em rascunhos (/pedidos/pecas). */
+function resumirRascunho(r) {
+  return {
+    nome: r.name,
+    // OPEN ou INVOICE_SENT: ainda não virou pedido.
+    aberto: r.status !== 'COMPLETED',
+    criado: r.createdAt,
+    cliente: r.customer?.displayName ?? '',
+    pedido: r.order ? resumoDoPedido(r.order) : null,
+    itens: r.lineItems.nodes.map((l) => itemDoRelatorio(l, l.quantity)),
+  };
+}
+
+/** Rascunho de onde o pedido veio, lido do evento "placed" ("… from draft order <a …>#D123</a>."). */
+function rascunhoDeOrigem(pedido) {
+  const placed = (pedido.events?.nodes ?? []).find((e) => e.action === 'placed');
+  return placed?.message.match(/from draft order\b.*?(#D\d+)/i)?.[1] ?? null;
+}
+
 /**
  * Uma página dos pedidos rascunho criados desde `desde` (instante ISO, UTC),
  * de qualquer status, com os itens e o pedido em que cada um virou. Para o
@@ -387,23 +426,54 @@ export async function paginaDeRascunhos({ desde, cursor = null, limite = 100 }) 
   const dados = await shopifyGraphQL(QUERY_RASCUNHOS, { limite, cursor, busca: `created_at:>='${desde}'` });
   const { nodes = [], pageInfo } = dados.draftOrders ?? {};
   return {
-    rascunhos: nodes.map((r) => ({
-      nome: r.name,
-      // OPEN ou INVOICE_SENT: ainda não virou pedido.
-      aberto: r.status !== 'COMPLETED',
-      criado: r.createdAt,
-      cliente: r.customer?.displayName ?? '',
-      pedido: r.order
-        ? { nome: r.order.name, enviado: r.order.displayFulfillmentStatus === 'FULFILLED', cancelado: !!r.order.cancelledAt }
-        : null,
-      itens: r.lineItems.nodes.map((l) => ({
-        produto: l.product?.title ?? l.title,
-        tamanho: l.variantTitle ?? '',
-        quantidade: l.quantity,
-      })),
-    })),
+    rascunhos: nodes.map(resumirRascunho),
     proximo: pageInfo?.hasNextPage ? pageInfo.endCursor : null,
   };
+}
+
+/**
+ * Os rascunhos ("#D123") e pedidos ("#123") pelos números, no mesmo formato
+ * de `paginaDeRascunhos`. O pedido vem com os itens dele (quantidade atual,
+ * já descontado o que foi removido) e o rascunho de onde veio, quando veio
+ * de um. Pedido cujo rascunho também foi pedido aparece uma vez só, pelo
+ * rascunho. `naoAchados`: os números que não existem no Shopify.
+ */
+export async function rascunhosPorNumero(numeros) {
+  const rascunhos = numeros.filter((n) => /^#D\d+$/.test(n));
+  const pedidos = numeros.filter((n) => /^#\d+$/.test(n));
+  const achados = [];
+
+  // A busca de rascunho do Shopify não aceita `name:`; o texto livre acha o
+  // número, mas também os que começam igual (#D4892 traz #D48921) — fica só o exato.
+  let cursor = null;
+  do {
+    if (!rascunhos.length) break;
+    const dados = await shopifyGraphQL(QUERY_RASCUNHOS, { limite: 100, cursor, busca: rascunhos.join(' OR ') });
+    const { nodes = [], pageInfo } = dados.draftOrders ?? {};
+    achados.push(...nodes.filter((r) => rascunhos.includes(r.name)).map(resumirRascunho));
+    cursor = pageInfo?.hasNextPage ? pageInfo.endCursor : null;
+  } while (cursor);
+
+  if (pedidos.length) {
+    const dados = await shopifyGraphQL(QUERY_PEDIDOS_COM_ITENS, {
+      busca: pedidos.map((n) => `name:${entreAspas(n)}`).join(' OR '),
+    });
+    const pelosRascunhos = new Set(achados.map((r) => r.pedido?.nome).filter(Boolean));
+    for (const o of dados.orders?.nodes ?? []) {
+      if (!pedidos.includes(o.name) || pelosRascunhos.has(o.name)) continue;
+      achados.push({
+        nome: rascunhoDeOrigem(o) ?? '',
+        aberto: false,
+        criado: o.createdAt,
+        cliente: o.customer?.displayName ?? '',
+        pedido: resumoDoPedido(o),
+        itens: o.lineItems.nodes.map((l) => itemDoRelatorio(l, l.currentQuantity)).filter((i) => i.quantidade > 0),
+      });
+    }
+  }
+
+  const vistos = new Set(achados.flatMap((r) => [r.nome, r.pedido?.nome]));
+  return { rascunhos: achados, naoAchados: numeros.filter((n) => !vistos.has(n)) };
 }
 
 /** Ping usado pelo /api/saude. */

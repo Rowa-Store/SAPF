@@ -43,7 +43,7 @@ function tabelaDetalhe(grupo, tamanhos) {
           (l, i) =>
             '<tr>' +
             (i === 0
-              ? `<td rowspan="${n}" class="b">${esc(r.nome)}</td>` +
+              ? `<td rowspan="${n}" class="b">${r.nome ? esc(r.nome) : '<span class="z">–</span>'}</td>` +
                 `<td rowspan="${n}">${r.pedido ? esc(r.pedido.nome) : '<span class="z">–</span>'}</td>` +
                 `<td rowspan="${n}">${r.cliente ? esc(r.cliente) : '<span class="z">sem cliente</span>'}</td>` +
                 `<td rowspan="${n}" class="data">${data(r.criado)}</td>`
@@ -107,7 +107,10 @@ export function abrirRelatorioPdf({ busca, relatorio }) {
   <h1>Rascunhos e pedidos com peças de outro estoque</h1>
   <div class="meta">
     Peças: ${busca.pecas.map(esc).join(', ')}<br>
-    Rascunhos da Shopify criados de ${esc(diaBr(busca.desde))} até hoje · ${numero(busca.lidos)} rascunhos verificados
+    ${busca.numeros.length
+      ? `Rascunhos e pedidos da Shopify: ${busca.numeros.map(esc).join(', ')}` +
+        (busca.naoAchados.length ? ` (não existem: ${busca.naoAchados.map(esc).join(', ')})` : '')
+      : `Rascunhos da Shopify criados de ${esc(diaBr(busca.desde))} até hoje · ${numero(busca.lidos)} rascunhos verificados`}
     · gerado em ${esc(gerado)}${situacao}
   </div>
   <div class="cards">${grupos
@@ -122,7 +125,7 @@ export function abrirRelatorioPdf({ busca, relatorio }) {
     .join('')}
   ${cancelados.length
     ? `<p class="nota">Fora do relatório (pedido cancelado ou apagado): ${cancelados
-        .map((r) => `${esc(r.nome)}${r.pedido ? ` (pedido ${esc(r.pedido.nome)})` : ''}, ${numero(r.total)} peças`)
+        .map((r) => `${[r.nome, r.pedido && `pedido ${r.pedido.nome}`].filter(Boolean).map(esc).join(' / ')}, ${numero(r.total)} peças`)
         .join('; ')}.</p>`
     : ''}
   ${grupos

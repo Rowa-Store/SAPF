@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lerPecas, pecasDoRascunho, grupoDoRascunho, ordenarTamanhos, montarRelatorio } from './pecasEmRascunhos.js';
+import { lerPecas, lerNumeros, pecasDoRascunho, grupoDoRascunho, ordenarTamanhos, montarRelatorio } from './pecasEmRascunhos.js';
 
 const PECAS = ['Regata Frente Única', 'Top Heart Halter Bicolor'];
 
@@ -61,4 +61,11 @@ test('montarRelatorio soma por peça/cor/tamanho em cada grupo', () => {
   assert.equal(enviado.total, 3);
   assert.deepEqual(rel.cancelados.map((r) => [r.nome, r.total]), [['#D4', 7]]);
   assert.deepEqual(rel.porPeca, { [PECAS[0]]: 14, [PECAS[1]]: 4 });
+});
+
+test('lerNumeros: rascunhos e pedidos com ou sem #, sem repetidos; o resto é inválido', () => {
+  assert.deepEqual(lerNumeros('d48213, #88595\n88595;#D1  abc #D'), {
+    validos: ['#D48213', '#88595', '#D1'],
+    invalidos: ['abc', '#D'],
+  });
 });

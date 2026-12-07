@@ -1,8 +1,9 @@
 // /pedidos/pecas — em que rascunhos e pedidos estão as peças digitadas.
 //
 // Para separar peças guardadas em outro estoque: a pessoa digita as peças
-// (uma por linha) e a data inicial, a tela lê os pedidos rascunho do Shopify
-// criados desde então e mostra, por grupo (rascunho em aberto, pedido ainda
+// (uma por linha) e a data inicial — ou os números de rascunhos e pedidos —,
+// a tela lê os pedidos rascunho do Shopify (os criados desde a data, ou só
+// os dos números) e mostra, por grupo (rascunho em aberto, pedido ainda
 // não enviado, pedido enviado), quantas peças de cada cor e tamanho há.
 // "Baixar PDF" imprime o relatório completo, com o detalhe de cada rascunho.
 // Só lê: nada é alterado no Shopify.
@@ -12,7 +13,7 @@
 import { useState } from 'react';
 import AbasAtacado from '@/components/ui/AbasAtacado';
 import { hoje, somarDias } from '@/lib/datas';
-import { lerPecas } from '@/lib/pecasEmRascunhos';
+import { MAXIMO_DE_NUMEROS, lerNumeros, lerPecas } from '@/lib/pecasEmRascunhos';
 import { usePecasEmRascunhos } from '../hooks/usePecasEmRascunhos';
 import { abrirRelatorioPdf } from './relatorioPecasEmRascunhos';
 
@@ -70,13 +71,29 @@ export default function PecasEmRascunhos() {
   const { estado, erro, espera, busca, relatorio, escanear, parar } = usePecasEmRascunhos();
   const [texto, setTexto] = useState('');
   const [desde, setDesde] = useState(() => somarDias(hoje(), -30));
+  // periodo | numeros
+  const [modo, setModo] = useState('periodo');
+  const [textoNumeros, setTextoNumeros] = useState('');
   const [bloqueado, setBloqueado] = useState(false);
   const rodando = estado === 'rodando' || estado === 'parando';
   const pecas = lerPecas(texto);
+  const numeros = lerNumeros(textoNumeros);
+  const problemaNumeros =
+    modo !== 'numeros'
+      ? null
+      : numeros.invalidos.length
+        ? `Não é número de rascunho (#D123) nem de pedido (#123): ${numeros.invalidos.join(', ')}.`
+        : numeros.validos.length > MAXIMO_DE_NUMEROS
+          ? `Informe no máximo ${MAXIMO_DE_NUMEROS} números.`
+          : null;
+  const pronto =
+    pecas.length > 0 && (modo === 'periodo' ? !!desde : numeros.validos.length > 0 && !problemaNumeros);
 
   function iniciar(e) {
     e.preventDefault();
-    if (pecas.length && desde) escanear({ pecas, desde });
+    if (!pronto) return;
+    if (modo === 'periodo') escanear({ pecas, desde });
+    else escanear({ pecas, numeros: numeros.validos });
   }
 
   const naoAchadas = estado === 'fim' && relatorio ? busca.pecas.filter((p) => !relatorio.porPeca[p]) : [];
@@ -106,10 +123,44 @@ export default function PecasEmRascunhos() {
               disabled={rodando}
             />
           </div>
-          <div>
-            <label htmlFor="desde">Rascunhos criados desde</label>
-            <input id="desde" type="date" value={desde} max={hoje()} onChange={(e) => setDesde(e.target.value)} disabled={rodando} />
-          </div>
+          <fieldset className="campo-largo secao-form" disabled={rodando}>
+            <legend className="fraco">Onde buscar</legend>
+            <div className="grupo-botoes">
+              <label className="campo-check" style={{ marginTop: 0 }}>
+                <input type="radio" name="modo" checked={modo === 'periodo'} onChange={() => setModo('periodo')} />
+                Rascunhos de um período
+              </label>
+              <label className="campo-check" style={{ marginTop: 0 }}>
+                <input type="radio" name="modo" checked={modo === 'numeros'} onChange={() => setModo('numeros')} />
+                Rascunhos ou pedidos específicos
+              </label>
+            </div>
+          </fieldset>
+          {modo === 'periodo' ? (
+            <div>
+              <label htmlFor="desde">Rascunhos criados desde</label>
+              <input id="desde" type="date" value={desde} max={hoje()} onChange={(e) => setDesde(e.target.value)} disabled={rodando} />
+            </div>
+          ) : (
+            <div className="campo-largo">
+              <label htmlFor="numeros">Números dos rascunhos (#D48213) ou pedidos (#88595), separados por espaço, vírgula ou linha</label>
+              <textarea
+                id="numeros"
+                rows={3}
+                value={textoNumeros}
+                onChange={(e) => setTextoNumeros(e.target.value)}
+                placeholder="#D48213, #88595"
+                disabled={rodando}
+                aria-invalid={!!problemaNumeros}
+                aria-describedby={problemaNumeros ? 'numeros-problema' : undefined}
+              />
+              {problemaNumeros && (
+                <p id="numeros-problema" className="fraco" style={{ color: 'var(--alerta)', margin: '0.25rem 0 0' }}>
+                  {problemaNumeros}
+                </p>
+              )}
+            </div>
+          )}
         </div>
         <div className="grupo-botoes" style={{ marginTop: '0.75rem' }}>
           {rodando ? (
@@ -117,7 +168,7 @@ export default function PecasEmRascunhos() {
               {estado === 'parando' ? 'Parando…' : 'Parar'}
             </button>
           ) : (
-            <button type="submit" disabled={!pecas.length || !desde}>
+            <button type="submit" disabled={!pronto}>
               Escanear {pecas.length > 0 && `${pecas.length} ${pecas.length === 1 ? 'peça' : 'peças'}`}
             </button>
           )}
@@ -146,7 +197,8 @@ export default function PecasEmRascunhos() {
 
       {busca && (
         <p className="fraco" role="status">
-          {numero(busca.lidos)} rascunhos lidos · {busca.rascunhos.length} com as peças
+          {numero(busca.lidos)} {busca.numeros.length ? 'rascunhos e pedidos' : 'rascunhos'} lidos ·{' '}
+          {busca.rascunhos.length} com as peças
           {estado === 'fim' && '. Concluído.'}
           {estado === 'interrompido' && '. Busca interrompida: o resultado pode estar incompleto.'}
           {espera && (
@@ -158,10 +210,17 @@ export default function PecasEmRascunhos() {
         </p>
       )}
 
+      {busca?.naoAchados.length > 0 && (
+        <div className="aviso">
+          <p style={{ margin: 0 }}>Não existem no Shopify: {busca.naoAchados.join(', ')}.</p>
+        </div>
+      )}
+
       {naoAchadas.length > 0 && (
         <div className="aviso">
           <p style={{ margin: 0 }}>
-            Nenhum rascunho com: {naoAchadas.join(', ')}. Confira se o nome é igual ao do produto no Shopify, sem a cor.
+            {busca.numeros.length ? 'Nenhum desses rascunhos ou pedidos tem' : 'Nenhum rascunho com'}: {naoAchadas.join(', ')}.
+            Confira se o nome é igual ao do produto no Shopify, sem a cor.
           </p>
         </div>
       )}
@@ -181,7 +240,9 @@ export default function PecasEmRascunhos() {
       {relatorio?.cancelados.length > 0 && (
         <p className="fraco">
           Fora do relatório (pedido cancelado ou apagado):{' '}
-          {relatorio.cancelados.map((r) => `${r.nome}${r.pedido ? ` (pedido ${r.pedido.nome})` : ''}, ${r.total} peças`).join('; ')}.
+          {relatorio.cancelados
+            .map((r) => `${[r.nome, r.pedido && `pedido ${r.pedido.nome}`].filter(Boolean).join(' / ')}, ${r.total} peças`)
+            .join('; ')}.
         </p>
       )}
     </>

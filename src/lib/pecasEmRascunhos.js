@@ -49,6 +49,25 @@ export function lerPecas(texto) {
     .filter((l) => l && !vistos.has(chaveDoModelo(l)) && vistos.add(chaveDoModelo(l)));
 }
 
+/** Quantos números a busca por pedido aceita de uma vez (uma página do Shopify). */
+export const MAXIMO_DE_NUMEROS = 100;
+
+/**
+ * Números de rascunho e de pedido digitados, separados por espaço, vírgula,
+ * ponto e vírgula ou linha: "d48213, #88595" → validos ["#D48213", "#88595"].
+ * O que não é número de rascunho (#D123) nem de pedido (#123) vai em `invalidos`.
+ */
+export function lerNumeros(texto) {
+  const validos = [];
+  const invalidos = [];
+  for (const parte of String(texto ?? '').split(/[\s,;]+/).filter(Boolean)) {
+    const numero = `#${parte.replace(/^#/, '').toUpperCase()}`;
+    if (!/^#D?\d+$/.test(numero)) invalidos.push(parte);
+    else if (!validos.includes(numero)) validos.push(numero);
+  }
+  return { validos, invalidos };
+}
+
 /** Os itens do rascunho que são das `pecas`, com o nome da peça como foi digitado. */
 export function pecasDoRascunho(rascunho, pecas) {
   const porChave = new Map(pecas.map((p) => [chaveDoModelo(p), p]));

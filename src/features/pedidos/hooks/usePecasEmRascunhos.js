@@ -1,7 +1,8 @@
 'use client';
 
 // Relatório de peças em rascunhos: lê os pedidos rascunho do Shopify desde
-// o dia escolhido, 100 por página, e guarda os que têm alguma das peças.
+// o dia escolhido, 100 por página — ou só os rascunhos e pedidos pelos
+// números — e guarda os que têm alguma das peças.
 // Só lê. Se o Shopify recusar por limite de custo (429), espera e tenta de novo.
 
 import { useMemo, useRef, useState } from 'react';
@@ -15,7 +16,7 @@ export function usePecasEmRascunhos() {
   const [estado, setEstado] = useState('parado');
   const [erro, setErro] = useState(null);
   const [espera, setEspera] = useState(null);
-  // { pecas, desde, inicio, fim, lidos, rascunhos }
+  // { pecas, desde, numeros, inicio, fim, lidos, rascunhos, naoAchados }
   const [busca, setBusca] = useState(null);
   const parar = useRef(false);
 
@@ -37,22 +38,29 @@ export function usePecasEmRascunhos() {
     }
   }
 
-  async function escanear({ pecas, desde }) {
+  /** `numeros` (lista de "#D123"/"#123") busca só esses; vazio, busca por período desde `desde`. */
+  async function escanear({ pecas, desde, numeros = [] }) {
     parar.current = false;
     setErro(null);
     setEstado('rodando');
-    let atual = { pecas, desde, inicio: new Date().toISOString(), fim: null, lidos: 0, rascunhos: [] };
+    let atual = { pecas, desde, numeros, inicio: new Date().toISOString(), fim: null, lidos: 0, rascunhos: [], naoAchados: [] };
     setBusca(atual);
     let cursor = null;
     let concluido = false;
     try {
       while (!parar.current) {
-        const parametros = new URLSearchParams({ desde });
+        const parametros = new URLSearchParams(numeros.length ? {} : { desde });
+        numeros.forEach((n) => parametros.append('numero', n));
         pecas.forEach((p) => parametros.append('peca', p));
         if (cursor) parametros.set('cursor', cursor);
         const pagina = await lerPagina(parametros);
         if (!pagina) break;
-        atual = { ...atual, lidos: atual.lidos + pagina.lidos, rascunhos: [...atual.rascunhos, ...pagina.rascunhos] };
+        atual = {
+          ...atual,
+          lidos: atual.lidos + pagina.lidos,
+          rascunhos: [...atual.rascunhos, ...pagina.rascunhos],
+          naoAchados: [...atual.naoAchados, ...pagina.naoAchados],
+        };
         cursor = pagina.proximo;
         if (!cursor) {
           concluido = true;
