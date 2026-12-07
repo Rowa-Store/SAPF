@@ -5,6 +5,8 @@
 // a tela lê os pedidos rascunho do Shopify (os criados desde a data, ou só
 // os dos números) e mostra, por grupo (rascunho em aberto, pedido ainda
 // não enviado, pedido enviado), quantas peças de cada cor e tamanho há.
+// Os botões "Rascunhos" e "Pedidos" filtram o que aparece (um, o outro ou os
+// dois); o PDF sai com o mesmo filtro.
 // "Baixar PDF" imprime o relatório completo, com o detalhe de cada rascunho.
 // Só lê: nada é alterado no Shopify.
 
@@ -13,11 +15,16 @@
 import { useState } from 'react';
 import AbasAtacado from '@/components/ui/AbasAtacado';
 import { hoje, somarDias } from '@/lib/datas';
-import { MAXIMO_DE_NUMEROS, lerNumeros, lerPecas } from '@/lib/pecasEmRascunhos';
+import { MAXIMO_DE_NUMEROS, filtrarRelatorio, lerNumeros, lerPecas } from '@/lib/pecasEmRascunhos';
 import { usePecasEmRascunhos } from '../hooks/usePecasEmRascunhos';
 import { abrirRelatorioPdf } from './relatorioPecasEmRascunhos';
 
 const numero = (n) => Number(n).toLocaleString('pt-BR');
+
+const TIPOS = [
+  { chave: 'rascunho', rotulo: 'Rascunhos' },
+  { chave: 'pedido', rotulo: 'Pedidos' },
+];
 
 function Resumo({ grupo, tamanhos }) {
   if (!grupo.resumo.length) return <p className="fraco">Nenhuma peça.</p>;
@@ -75,6 +82,7 @@ export default function PecasEmRascunhos() {
   const [modo, setModo] = useState('periodo');
   const [textoNumeros, setTextoNumeros] = useState('');
   const [bloqueado, setBloqueado] = useState(false);
+  const [tipos, setTipos] = useState(() => TIPOS.map((t) => t.chave));
   const rodando = estado === 'rodando' || estado === 'parando';
   const pecas = lerPecas(texto);
   const numeros = lerNumeros(textoNumeros);
@@ -95,6 +103,17 @@ export default function PecasEmRascunhos() {
     if (modo === 'periodo') escanear({ pecas, desde });
     else escanear({ pecas, numeros: numeros.validos });
   }
+
+  // Desmarcar o único marcado não deixa a tela vazia: fica marcado.
+  function alternarTipo(chave) {
+    setTipos((atual) =>
+      atual.includes(chave) ? (atual.length > 1 ? atual.filter((t) => t !== chave) : atual) : [...atual, chave]
+    );
+  }
+
+  const visivel = relatorio && filtrarRelatorio(relatorio, tipos);
+  const documentosDoTipo = (tipo) =>
+    relatorio.grupos.filter((g) => g.tipo === tipo).reduce((s, g) => s + g.rascunhos.length, 0);
 
   const naoAchadas = estado === 'fim' && relatorio ? busca.pecas.filter((p) => !relatorio.porPeca[p]) : [];
 
@@ -175,7 +194,7 @@ export default function PecasEmRascunhos() {
           <button
             type="button"
             className="secundario"
-            onClick={() => setBloqueado(!abrirRelatorioPdf({ busca, relatorio }))}
+            onClick={() => setBloqueado(!abrirRelatorioPdf({ busca, relatorio: visivel }))}
             disabled={!relatorio || rodando}
           >
             Baixar PDF
@@ -225,8 +244,24 @@ export default function PecasEmRascunhos() {
         </div>
       )}
 
-      {relatorio &&
-        relatorio.grupos.map((g) => (
+      {relatorio && (
+        <div className="filtros-olist" role="group" aria-label="Mostrar rascunhos, pedidos ou os dois">
+          {TIPOS.map((t) => (
+            <button
+              key={t.chave}
+              type="button"
+              className={`filtro-chip${tipos.includes(t.chave) ? ' ativo' : ''}`}
+              aria-pressed={tipos.includes(t.chave)}
+              onClick={() => alternarTipo(t.chave)}
+            >
+              {t.rotulo} <span className="filtro-contagem">{documentosDoTipo(t.chave)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {visivel &&
+        visivel.grupos.map((g) => (
           <section key={g.chave} className="cartao">
             <h3 style={{ marginTop: 0 }}>
               {g.titulo}: {numero(g.total)} peças em {g.rascunhos.length}{' '}
@@ -237,10 +272,10 @@ export default function PecasEmRascunhos() {
           </section>
         ))}
 
-      {relatorio?.cancelados.length > 0 && (
+      {visivel?.cancelados.length > 0 && (
         <p className="fraco">
           Fora do relatório (pedido cancelado ou apagado):{' '}
-          {relatorio.cancelados
+          {visivel.cancelados
             .map((r) => `${[r.nome, r.pedido && `pedido ${r.pedido.nome}`].filter(Boolean).join(' / ')}, ${r.total} peças`)
             .join('; ')}.
         </p>

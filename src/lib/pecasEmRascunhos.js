@@ -12,14 +12,16 @@
 
 const ORDEM_TAMANHOS = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'U'];
 
+// `tipo`: o filtro da tela — rascunho (ainda não virou pedido) ou pedido.
 export const GRUPOS = [
-  { chave: 'aberto', titulo: 'Rascunhos em aberto', descricao: 'Ainda não viraram pedido.' },
+  { chave: 'aberto', tipo: 'rascunho', titulo: 'Rascunhos em aberto', descricao: 'Ainda não viraram pedido.' },
   {
     chave: 'pendente',
+    tipo: 'pedido',
     titulo: 'Pedidos gerados e ainda não enviados',
     descricao: 'O rascunho virou pedido, mas o pedido ainda não foi enviado.',
   },
-  { chave: 'enviado', titulo: 'Pedidos já enviados', descricao: 'Só para consulta: essas peças já saíram.' },
+  { chave: 'enviado', tipo: 'pedido', titulo: 'Pedidos já enviados', descricao: 'Só para consulta: essas peças já saíram.' },
 ];
 
 function chaveDoModelo(texto) {
@@ -76,6 +78,18 @@ export function pecasDoRascunho(rascunho, pecas) {
     const peca = porChave.get(chaveDoModelo(modelo));
     return peca ? [{ peca, cor, tamanho: item.tamanho, quantidade: item.quantidade }] : [];
   });
+}
+
+/**
+ * O relatório só com os grupos dos `tipos` marcados (rascunho, pedido). Os
+ * cancelados são pedidos: somem quando "pedido" não está marcado.
+ */
+export function filtrarRelatorio(relatorio, tipos) {
+  return {
+    ...relatorio,
+    grupos: relatorio.grupos.filter((g) => tipos.includes(g.tipo)),
+    cancelados: tipos.includes('pedido') ? relatorio.cancelados : [],
+  };
 }
 
 /** aberto | pendente | enviado | cancelado (pedido cancelado ou apagado — fica fora). */
