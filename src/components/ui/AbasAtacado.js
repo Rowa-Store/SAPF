@@ -1,7 +1,8 @@
 'use client';
 
-// Abas da área B2B: as notas (/pedidos) e os cadastros de
-// transportadoras e de clientes franqueados. Fica no topo das telas, no
+// Abas da área B2B: as notas (/pedidos), os cadastros de
+// transportadoras e de clientes franqueados e o relatório de peças em
+// rascunhos. Fica no topo das telas, no
 // lugar do título.
 
 import { usePathname } from 'next/navigation';
@@ -10,6 +11,7 @@ const ABAS = [
   { href: '/pedidos', rotulo: 'Notas B2B' },
   { href: '/pedidos/transportadoras', rotulo: 'Transportadoras' },
   { href: '/pedidos/clientes', rotulo: 'Clientes franqueados' },
+  { href: '/pedidos/pecas', rotulo: 'Peças em rascunhos' },
 ];
 
 export default function AbasAtacado() {

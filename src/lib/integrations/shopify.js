@@ -365,6 +365,47 @@ export async function obterPedidoCompleto(orderId) {
   return { ...pedido, lineItems: itens, paginasLidas };
 }
 
+const QUERY_RASCUNHOS = `
+query Rascunhos($limite: Int!, $cursor: String, $busca: String!) {
+  draftOrders(first: $limite, after: $cursor, sortKey: UPDATED_AT, reverse: true, query: $busca) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      name status createdAt
+      customer { displayName }
+      order { name displayFulfillmentStatus cancelledAt }
+      lineItems(first: 250) { nodes { title variantTitle quantity product { title } } }
+    }
+  }
+}`;
+
+/**
+ * Uma página dos pedidos rascunho criados desde `desde` (instante ISO, UTC),
+ * de qualquer status, com os itens e o pedido em que cada um virou. Para o
+ * relatório de peças em rascunhos (/pedidos/pecas).
+ */
+export async function paginaDeRascunhos({ desde, cursor = null, limite = 100 }) {
+  const dados = await shopifyGraphQL(QUERY_RASCUNHOS, { limite, cursor, busca: `created_at:>='${desde}'` });
+  const { nodes = [], pageInfo } = dados.draftOrders ?? {};
+  return {
+    rascunhos: nodes.map((r) => ({
+      nome: r.name,
+      // OPEN ou INVOICE_SENT: ainda não virou pedido.
+      aberto: r.status !== 'COMPLETED',
+      criado: r.createdAt,
+      cliente: r.customer?.displayName ?? '',
+      pedido: r.order
+        ? { nome: r.order.name, enviado: r.order.displayFulfillmentStatus === 'FULFILLED', cancelado: !!r.order.cancelledAt }
+        : null,
+      itens: r.lineItems.nodes.map((l) => ({
+        produto: l.product?.title ?? l.title,
+        tamanho: l.variantTitle ?? '',
+        quantidade: l.quantity,
+      })),
+    })),
+    proximo: pageInfo?.hasNextPage ? pageInfo.endCursor : null,
+  };
+}
+
 /** Ping usado pelo /api/saude. */
 export async function verificarShopify() {
   const dados = await shopifyGraphQL(QUERY_PEDIDOS_RECENTES, { limite: 1, busca: CANAIS.atacado.filtro });

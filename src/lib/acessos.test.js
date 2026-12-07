@@ -20,6 +20,7 @@ test('varejo abre só o B2C e as rotas de nota que ele usa', () => {
     assert.ok(podeAcessar('varejo', `/api/pedidos/123/${acao}`), acao);
   }
   assert.ok(!podeAcessar('varejo', '/api/pedidos'));
+  assert.ok(!podeAcessar('varejo', '/api/pedidos/pecas'));
   assert.ok(!podeAcessar('varejo', '/api/pedidos/123/preview'));
   assert.ok(!podeAcessar('varejo', '/api/pedidos/123/email'));
   assert.ok(!podeAcessar('varejo', '/pedidos'));
@@ -37,12 +38,14 @@ test('financeiro abre B2B, boletos e transferências, e não o B2C', () => {
     '/pedidos',
     '/pedidos/transportadoras',
     '/pedidos/clientes',
+    '/pedidos/pecas',
     '/pedidos/123/rascunho',
     '/boletos',
     '/transferencias',
     '/transferencias/9/rascunho/editar',
     '/api/pedidos',
     '/api/pedidos/123/email',
+    '/api/pedidos/pecas',
     '/api/boletos/caixa',
     '/api/transferencias/9/emitir',
     '/api/transportadoras/1/clientes',
