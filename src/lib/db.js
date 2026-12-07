@@ -1048,3 +1048,81 @@ export async function linkPdfTituloCaixa(nossoNumero) {
   const { data, error: erroLink } = await db.storage.from(BUCKET_BOLETOS).createSignedUrl(linha.pdf_path, 300);
   return erroLink ? { ok: false, erro: erroLink.message } : { ok: true, url: data.signedUrl };
 }
+
+// ---------------------------------------------------------------------------
+// Acessos (tela /acessos, só admin): logins do Supabase Auth e o papel de cada
+// e-mail na tabela "acessos". Quem valida e barra mudanças é a rota, com
+// gestaoAcessos.js.
+// ---------------------------------------------------------------------------
+
+/** Todos os logins (a equipe é pequena: uma página de 1000 basta). */
+async function listarLogins(db) {
+  const { data, error } = await db.auth.admin.listUsers({ page: 1, perPage: 1000 });
+  return error ? { ok: false, erro: error.message } : { ok: true, logins: data?.users ?? [] };
+}
+
+async function idDoLogin(db, email) {
+  const r = await listarLogins(db);
+  if (!r.ok) return r;
+  const login = r.logins.find((u) => u.email?.toLowerCase() === email);
+  return login ? { ok: true, id: login.id } : { ok: false, erro: 'Este e-mail não tem login.', naoEncontrado: true };
+}
+
+/** Logins e linhas da tabela acessos, crus: quem junta é juntarUsuarios. */
+export async function listarAcessos() {
+  const db = obterCliente();
+  if (!db) return SEM_CONFIG;
+
+  const [logins, tabela] = await Promise.all([listarLogins(db), db.from('acessos').select('email, papel, criado_em')]);
+  if (!logins.ok) return logins;
+  if (tabela.error) return { ok: false, erro: tabela.error.message };
+  return { ok: true, logins: logins.logins, linhas: tabela.data ?? [] };
+}
+
+/** Cria o login já confirmado (sem e-mail de convite): a pessoa entra com a senha dada. */
+export async function criarLogin({ email, senha }) {
+  const db = obterCliente();
+  if (!db) return SEM_CONFIG;
+
+  const { error } = await db.auth.admin.createUser({ email, password: senha, email_confirm: true });
+  return error ? { ok: false, erro: error.message } : { ok: true };
+}
+
+export async function trocarSenhaDoLogin(email, senha) {
+  const db = obterCliente();
+  if (!db) return SEM_CONFIG;
+
+  const login = await idDoLogin(db, email);
+  if (!login.ok) return login;
+  const { error } = await db.auth.admin.updateUserById(login.id, { password: senha });
+  return error ? { ok: false, erro: error.message } : { ok: true };
+}
+
+/** Apaga o login: a pessoa não entra mais. */
+export async function excluirLogin(email) {
+  const db = obterCliente();
+  if (!db) return SEM_CONFIG;
+
+  const login = await idDoLogin(db, email);
+  if (!login.ok) return login;
+  const { error } = await db.auth.admin.deleteUser(login.id);
+  return error ? { ok: false, erro: error.message } : { ok: true };
+}
+
+/** Grava (inclui ou troca) o papel do e-mail. Vale na próxima página que a pessoa abrir. */
+export async function gravarAcesso(email, papel) {
+  const db = obterCliente();
+  if (!db) return SEM_CONFIG;
+
+  const { error } = await db.from('acessos').upsert({ email, papel }, { onConflict: 'email' });
+  return error ? { ok: false, erro: error.message } : { ok: true };
+}
+
+/** Tira o papel: o login continua, mas não vê nenhuma área. */
+export async function removerAcesso(email) {
+  const db = obterCliente();
+  if (!db) return SEM_CONFIG;
+
+  const { error } = await db.from('acessos').delete().eq('email', email);
+  return error ? { ok: false, erro: error.message } : { ok: true };
+}

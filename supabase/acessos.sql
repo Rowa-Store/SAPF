@@ -1,7 +1,9 @@
 -- acessos.sql — papel de cada usuário do SAP (login e acesso às áreas).
--- Rode uma vez no SQL Editor. Depois, tudo pelo Table Editor (tabela "acessos").
+-- Rode uma vez no SQL Editor e cadastre o primeiro admin (fim do arquivo).
+-- Depois, o admin dá e tira acessos pela tela /acessos do SAP (cria o login,
+-- troca o papel, redefine a senha), que grava aqui com a service role.
 --
--- Para dar acesso a alguém:
+-- Sem a tela, pelo painel:
 -- 1. Crie o usuário: Authentication > Users > Add user (e-mail + senha,
 --    marque "Auto Confirm User").
 -- 2. No Table Editor, tabela "acessos": Insert row com o e-mail (em
@@ -24,7 +26,8 @@ create table if not exists acessos (
 alter table acessos enable row level security;
 
 -- Cada usuário logado lê só a própria linha (é assim que o app descobre o
--- papel). Ninguém altera pelo app: só pelo painel do Supabase.
+-- papel). Ninguém altera com a própria sessão: a tela /acessos grava pelo
+-- servidor (service role), só para admin.
 drop policy if exists "le o proprio acesso" on acessos;
 create policy "le o proprio acesso" on acessos
   for select to authenticated
