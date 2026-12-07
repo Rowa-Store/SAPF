@@ -69,6 +69,14 @@ test('admin abre tudo; sem papel só a tela inicial', () => {
   assert.ok(!podeAcessar('qualquer', '/pedidos'));
 });
 
+test('só o admin abre a gestão de acessos', () => {
+  for (const c of ['/acessos', '/api/acessos']) {
+    assert.ok(podeAcessar('admin', c), c);
+    for (const papel of ['financeiro', 'varejo', 'gerente', undefined]) assert.ok(!podeAcessar(papel, c), `${papel} ${c}`);
+  }
+  assert.ok(areasDoPapel('admin').some((a) => a.href === '/acessos'));
+});
+
 test('menu segue o papel', () => {
   assert.deepEqual(areasDoPapel('varejo').map((a) => a.href), ['/varejo']);
   assert.deepEqual(areasDoPapel('financeiro').map((a) => a.href), ['/pedidos', '/boletos', '/transferencias']);

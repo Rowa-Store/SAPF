@@ -32,6 +32,11 @@ export const AREAS = [
     descricao: 'Script para corrigir os GTINs dos itens de uma nota direto na Olist.',
   },
   {
+    href: '/acessos',
+    rotulo: 'Acessos',
+    descricao: 'Usuários do SAP: dar acesso, promover ou rebaixar o papel, redefinir a senha e remover.',
+  },
+  {
     href: '/sysinfo',
     rotulo: 'Sys Info',
     descricao: 'Diagnóstico das integrações (Shopify, Tiny, Supabase).',

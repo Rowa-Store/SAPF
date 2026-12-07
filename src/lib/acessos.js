@@ -3,7 +3,8 @@
 // papel abre).
 //
 // O papel de cada e-mail fica na tabela "acessos" do Supabase, editada pelo
-// Table Editor (ver supabase/acessos.sql).
+// admin na tela /acessos (ver supabase/acessos.sql). /acessos não está em
+// nenhuma regra abaixo: só o admin abre.
 
 import { AREAS } from './navegacao.js';
 
