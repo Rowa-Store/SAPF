@@ -11,7 +11,7 @@ export const FILTROS_VAZIOS = {
 
 async function lerJson(resposta, mensagemPadrao) {
   const corpo = await resposta.json().catch(() => ({}));
-  if (!resposta.ok) throw new Error(corpo.erro ?? mensagemPadrao);
+  if (!resposta.ok) throw Object.assign(new Error(corpo.erro ?? mensagemPadrao), { status: resposta.status });
   return corpo;
 }
 
@@ -258,6 +258,28 @@ export function useAtacado({ api = '/api/pedidos' } = {}) {
     );
   }
 
+  /**
+   * Uma nota da emissão em lote (ver useEmissaoEmLote): nunca lança. `limite`
+   * quando o Tiny recusou por excesso de chamadas — nada foi emitido e a fila
+   * tenta de novo, então a linha não fica com erro.
+   */
+  async function emitirNoLote(p) {
+    definirAcao(p.id, { fase: 'enviando' });
+    try {
+      const corpo = await enviarEmissao(p);
+      definirAcao(p.id, null);
+      return { ok: true, corpo };
+    } catch (e) {
+      if (e.status === 429) {
+        definirAcao(p.id, null);
+        return { ok: false, limite: true, erro: e.message };
+      }
+      definirAcao(p.id, { fase: 'erro', erro: e.message });
+      atualizarLinha(p.id, { erro: e.message, erroEm: new Date().toISOString() });
+      return { ok: false, erro: e.message };
+    }
+  }
+
   const precisaConferir = (p) => !!p.tinyNotaId && p.status === 'rascunho_criado' && (!p.notaEmitida || !p.numeroNf);
 
   async function conferirNoTiny(p) {
@@ -325,5 +347,7 @@ export function useAtacado({ api = '/api/pedidos' } = {}) {
     criarRascunho,
     criarEEmitir,
     emitir,
+    emitirNoLote,
+    avisoDeEmissao,
   };
 }

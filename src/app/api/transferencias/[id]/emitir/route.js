@@ -11,7 +11,7 @@
 // Tudo na conta do Tiny da loja de origem (tinyContas.js) — e só nela: um
 // rascunho que ficou na conta da matriz não é emitido, é refeito.
 
-import { conferirNatureza, emitirNota, obterNota, obterSituacaoNota } from '@/lib/integrations/tiny';
+import { conferirNatureza, emitirNota, erroDeLimite, obterNota, obterSituacaoNota } from '@/lib/integrations/tiny';
 import { contaTinyDaTransferencia } from '@/lib/integrations/tinyContas';
 import { paraGidTransferencia } from '@/lib/integrations/shopifyTransferencias';
 import {
@@ -26,8 +26,13 @@ import { erroJson, recusaPorDataDeEmissao } from '@/lib/utils';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-/** Recusa a emissão e guarda a mensagem para o "Ver erro" da linha. */
+/**
+ * Recusa a emissão e guarda a mensagem para o "Ver erro" da linha. O limite
+ * de chamadas do Tiny responde 429 sem guardar erro: nada foi emitido, e a
+ * emissão em lote espera e tenta de novo.
+ */
 async function falhou(gid, mensagem, status, extra) {
+  if (erroDeLimite(mensagem)) return erroJson(mensagem, 429, { limite: true, ...extra });
   await anotarErro(gid, mensagem);
   return erroJson(mensagem, status, extra);
 }

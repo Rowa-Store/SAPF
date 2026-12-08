@@ -7,7 +7,14 @@
 // franquia, completa o cadastro dele com o que a nota tem e ele não e manda a
 // nota (XML + link do DANFE) para o e-mail do cadastro.
 
-import { conferirNatureza, emitirNota, garantirContribuinteIcms, obterNota, obterSituacaoNota } from '@/lib/integrations/tiny';
+import {
+  conferirNatureza,
+  emitirNota,
+  erroDeLimite,
+  garantirContribuinteIcms,
+  obterNota,
+  obterSituacaoNota,
+} from '@/lib/integrations/tiny';
 import { NATUREZA_VAREJO } from '@/lib/fiscal/montarNota';
 import {
   anotarErro,
@@ -26,8 +33,13 @@ import { usuarioAtual } from '@/lib/supabase/sessao';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-/** Recusa a emissão e guarda a mensagem para o "Ver erro" da linha. */
+/**
+ * Recusa a emissão e guarda a mensagem para o "Ver erro" da linha. O limite
+ * de chamadas do Tiny responde 429 sem guardar erro: nada foi emitido, e a
+ * emissão em lote espera e tenta de novo.
+ */
 async function falhou(gid, mensagem, status) {
+  if (erroDeLimite(mensagem)) return erroJson(mensagem, 429, { limite: true });
   await anotarErro(gid, mensagem);
   return erroJson(mensagem, status);
 }

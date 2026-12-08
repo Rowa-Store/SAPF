@@ -11,7 +11,7 @@ export const FILTROS_VAZIOS = {
 
 async function lerJson(resposta, mensagemPadrao) {
   const corpo = await resposta.json().catch(() => ({}));
-  if (!resposta.ok) throw Object.assign(new Error(corpo.erro ?? mensagemPadrao), { corpo });
+  if (!resposta.ok) throw Object.assign(new Error(corpo.erro ?? mensagemPadrao), { corpo, status: resposta.status });
   return corpo;
 }
 
@@ -219,6 +219,28 @@ export function useTransferencias() {
     );
   }
 
+  /**
+   * Uma nota da emissão em lote (ver useEmissaoEmLote): nunca lança. `limite`
+   * quando o Tiny recusou por excesso de chamadas — nada foi emitido e a fila
+   * tenta de novo, então a linha não fica com erro.
+   */
+  async function emitirNoLote(t) {
+    definirAcao(t.id, { fase: 'enviando' });
+    try {
+      const corpo = await enviarEmissao(t);
+      definirAcao(t.id, null);
+      return { ok: true, corpo };
+    } catch (e) {
+      if (e.status === 429) {
+        definirAcao(t.id, null);
+        return { ok: false, limite: true, erro: e.message };
+      }
+      definirAcao(t.id, { fase: 'erro', erro: e.message });
+      atualizarLinha(t.id, { erro: e.message, erroEm: new Date().toISOString() });
+      return { ok: false, erro: e.message };
+    }
+  }
+
   const precisaConferir = (t) => !!t.tinyNotaId && (!t.notaEmitida || !t.numeroNf);
 
   async function conferirNoTiny(t) {
@@ -291,5 +313,6 @@ export function useTransferencias() {
     novoRascunho,
     criarEEmitir,
     emitir,
+    emitirNoLote,
   };
 }

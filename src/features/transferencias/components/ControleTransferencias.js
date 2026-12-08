@@ -10,6 +10,13 @@ import IconePdf from '@/components/ui/IconePdf';
 import NavegacaoDia from '@/components/ui/NavegacaoDia';
 import Paginacao from '@/components/ui/Paginacao';
 import { formatarDataCurta, formatarDataHoraCurta, formatarMoeda } from '@/lib/format';
+import {
+  BarraEmissaoEmLote,
+  BotaoSelecionarMultiplos,
+  CabecalhoSelecao,
+  CelulaSelecao,
+} from '@/features/emissoes/components/EmissaoEmLote';
+import { useEmissaoEmLote } from '@/features/emissoes/hooks/useEmissaoEmLote';
 import { useTransferencias } from '../hooks/useTransferencias';
 
 const STATUS_SHOPIFY = {
@@ -67,10 +74,10 @@ function StatusFiscal({ t, verErro }) {
 }
 
 /** Linha de largura total logo abaixo da transferência (confirmação, erro). */
-function LinhaDetalhe({ children }) {
+function LinhaDetalhe({ colunas = COLUNAS, children }) {
   return (
     <tr className="linha-detalhe">
-      <td colSpan={COLUNAS}>{children}</td>
+      <td colSpan={colunas}>{children}</td>
     </tr>
   );
 }
@@ -149,13 +156,22 @@ export default function ControleTransferencias() {
     novoRascunho,
     criarEEmitir,
     emitir,
+    emitirNoLote,
     verErro,
   } = useTransferencias();
+
+  // Emissão em lote: só as que já têm rascunho no Tiny e ainda não saíram.
+  const lote = useEmissaoEmLote({
+    pendente: (t) => t.situacaoFiscal === 'rascunho_criado' && !!t.tinyNotaId && !t.notaEmitida && !t.bloqueio,
+    emitirUm: emitirNoLote,
+  });
+  const colunas = COLUNAS + (lote.selecionando ? 1 : 0);
 
   return (
     <>
       <div className="cabecalho-pagina">
         <h2>Controle de transferências do fiscal</h2>
+        {transferencias && <BotaoSelecionarMultiplos lote={lote} />}
       </div>
 
       <div className="cartao">
@@ -176,7 +192,7 @@ export default function ControleTransferencias() {
         <NavegacaoDia
           dia={dia}
           diaDeHoje={diaDeHoje}
-          carregando={carregando}
+          carregando={carregando || lote.rodando}
           irParaDia={irParaDia}
           diaAnterior={diaAnterior}
           diaSeguinte={diaSeguinte}
@@ -193,10 +209,14 @@ export default function ControleTransferencias() {
             </label>
           </div>
           <div className="grupo-botoes">
-            <button className="secundario" onClick={limparFiltros} disabled={carregando || !filtrosAlterados}>
+            <button
+              className="secundario"
+              onClick={limparFiltros}
+              disabled={carregando || lote.rodando || !filtrosAlterados}
+            >
               Limpar
             </button>
-            <button onClick={() => buscar()} disabled={carregando || filtros.busca === buscaAplicada}>
+            <button onClick={() => buscar()} disabled={carregando || lote.rodando || filtros.busca === buscaAplicada}>
               {carregando ? 'Carregando…' : 'Buscar'}
             </button>
           </div>
@@ -227,6 +247,15 @@ export default function ControleTransferencias() {
         </div>
       )}
 
+      {transferencias && (
+        <BarraEmissaoEmLote
+          lote={lote}
+          itens={visiveisDaPagina}
+          nomeDe={(t) => t.name}
+          descreverEmitida={(t, corpo) => `${t.name}: NF ${corpo.numeroNf ? `nº ${corpo.numeroNf}` : 'emitida (nº ainda não lido)'}`}
+        />
+      )}
+
       {!transferencias ? (
         !erro && <p className="fraco">Carregando transferências…</p>
       ) : visiveis.length === 0 ? (
@@ -239,6 +268,7 @@ export default function ControleTransferencias() {
             <table className="tabela-controle">
               <thead>
                 <tr>
+                  {lote.selecionando && <CabecalhoSelecao lote={lote} itens={visiveisDaPagina} />}
                   <th>Transferência</th>
                   <th>Destino ← origem</th>
                   <th>Shopify</th>
@@ -251,6 +281,8 @@ export default function ControleTransferencias() {
                 {visiveisDaPagina.map((t) => {
                   const acao = acoes[t.id];
                   const enviando = acao?.fase === 'enviando';
+                  // Com o lote rodando, nada de ação avulsa nas linhas.
+                  const ocupado = enviando || lote.rodando;
                   const temRascunho = t.situacaoFiscal === 'rascunho_criado';
                   const travada = !!t.bloqueio;
                   const podeCriar = !t.notaEmitida && !temRascunho && t.status !== 'CANCELED' && !travada;
@@ -265,6 +297,7 @@ export default function ControleTransferencias() {
                   return (
                     <Fragment key={t.id}>
                       <tr className={expandida ? 'linha-expandida' : undefined}>
+                        {lote.selecionando && <CelulaSelecao lote={lote} item={t} rotulo={t.name} />}
                         <td>
                           <div className="mono forte">{hrefEditar ? <a href={hrefEditar}>{t.name}</a> : t.name}</div>
                           <div className="fraco">{formatarDataCurta(t.data)}</div>
@@ -316,7 +349,7 @@ export default function ControleTransferencias() {
                                 <button
                                   className="pequeno"
                                   onClick={() => pedirCriacao(t, 'confirmar-emissao-direta')}
-                                  disabled={enviando || acao?.fase === 'confirmar-emissao-direta'}
+                                  disabled={ocupado || acao?.fase === 'confirmar-emissao-direta'}
                                   title="Cria o rascunho no Tiny e emite em seguida"
                                 >
                                   Criar e emitir
@@ -324,7 +357,7 @@ export default function ControleTransferencias() {
                                 <button
                                   className="pequeno secundario"
                                   onClick={() => pedirCriacao(t, 'confirmar-rascunho')}
-                                  disabled={enviando || acao?.fase === 'confirmar-rascunho'}
+                                  disabled={ocupado || acao?.fase === 'confirmar-rascunho'}
                                   title="Cria só o rascunho no Tiny, para emitir depois"
                                 >
                                   Só rascunho
@@ -346,7 +379,7 @@ export default function ControleTransferencias() {
                                 <button
                                   className="pequeno secundario"
                                   onClick={() => pedirCriacao(t, 'confirmar-novo-rascunho')}
-                                  disabled={enviando || acao?.fase === 'confirmar-novo-rascunho'}
+                                  disabled={ocupado || acao?.fase === 'confirmar-novo-rascunho'}
                                   title="Remonta a nota a partir do Shopify e do cadastro da loja e cria um novo rascunho no Tiny"
                                 >
                                   Novo rascunho
@@ -361,7 +394,7 @@ export default function ControleTransferencias() {
                                 <button
                                   className="pequeno"
                                   onClick={() => definirAcao(t.id, { fase: 'confirmar-emissao' })}
-                                  disabled={enviando || acao?.fase === 'confirmar-emissao'}
+                                  disabled={ocupado || acao?.fase === 'confirmar-emissao'}
                                 >
                                   Emitir nota
                                 </button>
@@ -372,7 +405,7 @@ export default function ControleTransferencias() {
                       </tr>
 
                       {acao?.fase === 'confirmar-emissao-direta' && (
-                        <LinhaDetalhe>
+                        <LinhaDetalhe colunas={colunas}>
                           <div className="confirmacao">
                             <p style={{ marginTop: 0 }}>
                               <strong>Criar o rascunho e emitir a nota da transferência {t.name}?</strong> Isso
@@ -392,7 +425,7 @@ export default function ControleTransferencias() {
                       )}
 
                       {acao?.fase === 'confirmar-rascunho' && (
-                        <LinhaDetalhe>
+                        <LinhaDetalhe colunas={colunas}>
                           <div className="confirmacao">
                             <p style={{ marginTop: 0 }}>
                               <strong>Criar o rascunho da transferência {t.name}?</strong> Isto grava uma nota
@@ -412,7 +445,7 @@ export default function ControleTransferencias() {
                       )}
 
                       {acao?.fase === 'confirmar-novo-rascunho' && (
-                        <LinhaDetalhe>
+                        <LinhaDetalhe colunas={colunas}>
                           <div className="confirmacao">
                             <p style={{ marginTop: 0 }}>
                               <strong>Criar um novo rascunho para a transferência {t.name}?</strong> A nota é
@@ -434,7 +467,7 @@ export default function ControleTransferencias() {
                       )}
 
                       {acao?.fase === 'confirmar-emissao' && (
-                        <LinhaDetalhe>
+                        <LinhaDetalhe colunas={colunas}>
                           <div className="confirmacao">
                             <p style={{ marginTop: 0 }}>
                               <strong>Emitir a nota {t.tinyNotaId} ({t.name})?</strong> Isso dá valor fiscal real
@@ -451,7 +484,7 @@ export default function ControleTransferencias() {
                       )}
 
                       {acao?.fase === 'erro' && (
-                        <LinhaDetalhe>
+                        <LinhaDetalhe colunas={colunas}>
                           <div className="aviso aviso-fechavel">
                             <div>
                               <strong>A operação na transferência {t.name} não foi concluída.</strong>

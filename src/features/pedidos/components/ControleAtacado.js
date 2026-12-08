@@ -12,15 +12,23 @@ import IconePdf from '@/components/ui/IconePdf';
 import NavegacaoDia from '@/components/ui/NavegacaoDia';
 import { formatarDataCurta, formatarDataHoraCurta, formatarMoeda, formatarMoedaOuTraco } from '@/lib/format';
 import { resumoDoTransporte } from '@/lib/fiscal/transporte';
+import {
+  BarraEmissaoEmLote,
+  BotaoSelecionarMultiplos,
+  CabecalhoSelecao,
+  CelulaSelecao,
+} from '@/features/emissoes/components/EmissaoEmLote';
+import { useEmissaoEmLote } from '@/features/emissoes/hooks/useEmissaoEmLote';
 import { useAtacado } from '../hooks/useAtacado';
 
 /**
- * O que muda entre as telas: de onde vem a lista (`api`) e se há a
- * conferência item a item em /pedidos/[id]/rascunho, que é só do B2B.
+ * O que muda entre as telas: de onde vem a lista (`api`), se há a
+ * conferência item a item em /pedidos/[id]/rascunho e a emissão em lote
+ * ("Selecionar múltiplos"), que são só do B2B.
  */
 const CANAIS = {
-  b2b: { api: '/api/pedidos', conferencia: true, vazio: 'Nenhum pedido B2B pago neste dia.' },
-  b2c: { api: '/api/varejo', conferencia: false, vazio: 'Nenhum pedido da loja online pago neste dia.' },
+  b2b: { api: '/api/pedidos', conferencia: true, emLote: true, vazio: 'Nenhum pedido B2B pago neste dia.' },
+  b2c: { api: '/api/varejo', conferencia: false, emLote: false, vazio: 'Nenhum pedido da loja online pago neste dia.' },
 };
 
 /** "erro no Tiny": clicável quando há erro guardado — abre o erro na linha. */
@@ -136,7 +144,7 @@ function ResumoPreview({ preview }) {
 export default function ControleAtacado({ canal = 'b2b', somenteLeitura = false }) {
   const config = CANAIS[canal];
   const b2b = canal === 'b2b';
-  const colunas = (b2b ? 6 : 5) - (somenteLeitura ? 1 : 0);
+  const emLote = config.emLote && !somenteLeitura;
   const {
     pedidos,
     erro,
@@ -166,8 +174,18 @@ export default function ControleAtacado({ canal = 'b2b', somenteLeitura = false 
     criarRascunho,
     criarEEmitir,
     emitir,
+    emitirNoLote,
+    avisoDeEmissao,
     verErro,
   } = useAtacado({ api: config.api });
+
+  // Emissão em lote: só os que já têm rascunho no Tiny e ainda não saíram.
+  const lote = useEmissaoEmLote({
+    pendente: (p) => p.status === 'rascunho_criado' && !!p.tinyNotaId && !p.notaEmitida,
+    emitirUm: emitirNoLote,
+  });
+  const selecionando = emLote && lote.selecionando;
+  const colunas = (b2b ? 6 : 5) - (somenteLeitura ? 1 : 0) + (selecionando ? 1 : 0);
 
   // Sem busca, a lista é de um dia só (abre em hoje): a navegação por dia
   // fica no cartão, logo abaixo da busca — os botões andam um dia por vez e o
@@ -176,7 +194,7 @@ export default function ControleAtacado({ canal = 'b2b', somenteLeitura = false 
     <NavegacaoDia
       dia={dia}
       diaDeHoje={diaDeHoje}
-      carregando={carregando}
+      carregando={carregando || lote.rodando}
       irParaDia={irParaDia}
       diaAnterior={diaAnterior}
       diaSeguinte={diaSeguinte}
@@ -185,11 +203,11 @@ export default function ControleAtacado({ canal = 'b2b', somenteLeitura = false 
 
   const paginacao = !dia && (pagina > 1 || temProxima) && (
     <div className="paginacao">
-      <button className="secundario" onClick={paginaAnterior} disabled={pagina === 1 || carregando}>
+      <button className="secundario" onClick={paginaAnterior} disabled={pagina === 1 || carregando || lote.rodando}>
         Anterior
       </button>
       <span>Página {pagina}</span>
-      <button className="secundario" onClick={proximaPagina} disabled={!temProxima || carregando}>
+      <button className="secundario" onClick={proximaPagina} disabled={!temProxima || carregando || lote.rodando}>
         Próxima
       </button>
     </div>
@@ -197,6 +215,11 @@ export default function ControleAtacado({ canal = 'b2b', somenteLeitura = false 
 
   return (
     <>
+      {emLote && pedidos && (
+        <div className="cabecalho-pagina cabecalho-so-acoes">
+          <BotaoSelecionarMultiplos lote={lote} />
+        </div>
+      )}
 
       <div className="cartao">
         <div className="campos">
@@ -225,10 +248,14 @@ export default function ControleAtacado({ canal = 'b2b', somenteLeitura = false 
             </label>
           </div>
           <div className="grupo-botoes">
-            <button className="secundario" onClick={limparFiltros} disabled={carregando || !filtrosAlterados}>
+            <button
+              className="secundario"
+              onClick={limparFiltros}
+              disabled={carregando || lote.rodando || !filtrosAlterados}
+            >
               Limpar
             </button>
-            <button onClick={() => buscar()} disabled={carregando || filtros.busca === buscaAplicada}>
+            <button onClick={() => buscar()} disabled={carregando || lote.rodando || filtros.busca === buscaAplicada}>
               {carregando ? 'Carregando…' : 'Buscar'}
             </button>
           </div>
@@ -259,6 +286,15 @@ export default function ControleAtacado({ canal = 'b2b', somenteLeitura = false 
         </div>
       )}
 
+      {emLote && pedidos && (
+        <BarraEmissaoEmLote
+          lote={lote}
+          itens={visiveis}
+          nomeDe={(p) => p.name}
+          descreverEmitida={avisoDeEmissao}
+        />
+      )}
+
       {!pedidos ? (
         !erro && <p className="fraco">Carregando pedidos…</p>
       ) : visiveis.length === 0 ? (
@@ -274,6 +310,7 @@ export default function ControleAtacado({ canal = 'b2b', somenteLeitura = false 
             <table className="tabela-controle">
               <thead>
                 <tr>
+                  {selecionando && <CabecalhoSelecao lote={lote} itens={visiveis} />}
                   <th>Pedido</th>
                   <th>Cliente</th>
                   <th className="num">Total</th>
@@ -286,6 +323,8 @@ export default function ControleAtacado({ canal = 'b2b', somenteLeitura = false 
                 {visiveis.map((p) => {
                   const acao = acoes[p.id];
                   const enviando = acao?.fase === 'enviando';
+                  // Com o lote rodando, nada de ação avulsa nas linhas.
+                  const ocupado = enviando || lote.rodando;
                   const temRascunho = p.status === 'rascunho_criado';
                   const podeCriar = !p.notaEmitida && !temRascunho;
                   // Transporte do metafield sem cadastro: nada é criado até resolver.
@@ -296,6 +335,7 @@ export default function ControleAtacado({ canal = 'b2b', somenteLeitura = false 
                   return (
                     <Fragment key={p.id}>
                       <tr className={expandida ? 'linha-expandida' : undefined}>
+                        {selecionando && <CelulaSelecao lote={lote} item={p} rotulo={p.name} />}
                         <td>
                           <div className="mono forte">
                             {config.conferencia ? <a href={`/pedidos/${p.id}/rascunho`}>{p.name}</a> : p.name}
@@ -355,7 +395,7 @@ export default function ControleAtacado({ canal = 'b2b', somenteLeitura = false 
                                   <button
                                     className="pequeno"
                                     onClick={() => pedirCriacao(p, 'confirmar-emissao-direta')}
-                                    disabled={enviando || acao?.fase === 'confirmar-emissao-direta' || !!transporteBloqueado}
+                                    disabled={ocupado || acao?.fase === 'confirmar-emissao-direta' || !!transporteBloqueado}
                                     title={transporteBloqueado ?? 'Cria o rascunho no Tiny e emite em seguida'}
                                   >
                                     Criar e emitir
@@ -363,7 +403,7 @@ export default function ControleAtacado({ canal = 'b2b', somenteLeitura = false 
                                   <button
                                     className="pequeno secundario"
                                     onClick={() => pedirCriacao(p, 'confirmar-rascunho')}
-                                    disabled={enviando || acao?.fase === 'confirmar-rascunho' || !!transporteBloqueado}
+                                    disabled={ocupado || acao?.fase === 'confirmar-rascunho' || !!transporteBloqueado}
                                     title={transporteBloqueado ?? 'Cria só o rascunho no Tiny, para emitir depois'}
                                   >
                                     Só rascunho
@@ -395,7 +435,7 @@ export default function ControleAtacado({ canal = 'b2b', somenteLeitura = false 
                                 <button
                                   className="pequeno"
                                   onClick={() => definirAcao(p.id, { fase: 'confirmar-emissao' })}
-                                  disabled={enviando || acao?.fase === 'confirmar-emissao'}
+                                  disabled={ocupado || acao?.fase === 'confirmar-emissao'}
                                 >
                                   Emitir nota
                                 </button>
