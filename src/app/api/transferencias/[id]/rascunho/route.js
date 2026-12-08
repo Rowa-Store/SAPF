@@ -36,6 +36,7 @@
 
 import {
   avisoDeTrocas,
+  erroDeLimite,
   conferirNatureza,
   incluirNotaTrocandoProdutosPai,
   obterCnpjDaConta,
@@ -283,6 +284,9 @@ export async function PUT(request, { params }) {
         avisoNatureza(confirmacao, payloadAceito),
     });
   } catch (erro) {
+    // Limite de chamadas do Tiny: nada foi incluído. 429 sem guardar erro —
+    // a emissão em lote espera e tenta de novo.
+    if (erroDeLimite(erro.message)) return erroJson(`O Tiny recusou a inclusão da nota: ${erro.message}`, 429, { limite: true });
     console.error(`[transferencia] Tiny recusou a recriação da transferência ${gid} (substituindo ${tinyNotaIdAnterior}):`, erro);
     const mensagem = `O Tiny recusou a inclusão da nota corrigida: ${erro.message}`;
     // O rascunho anterior continua valendo: só a mensagem fica guardada.
@@ -417,6 +421,9 @@ async function criarRascunho(id, { substituir = false, reemitir = false, payload
         mensagem + naConta + avisoDeTrocas(trocas) + avisoDoCadastro(cadastroItens) + avisoNatureza(confirmacao, payloadAceito),
     });
   } catch (erro) {
+    // Limite de chamadas do Tiny: nada foi incluído. 429 sem guardar erro —
+    // a emissão em lote espera e tenta de novo.
+    if (erroDeLimite(erro.message)) return erroJson(`O Tiny recusou a inclusão da nota: ${erro.message}`, 429, { limite: true });
     console.error(`[transferencia] Tiny recusou a inclusão da transferência ${gid}:`, erro);
     const mensagem = `O Tiny recusou a inclusão da nota: ${erro.message}`;
     await registrarErro({

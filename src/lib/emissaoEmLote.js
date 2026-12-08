@@ -12,6 +12,24 @@
 // cortar a requisição no meio deixaria sem saber se ela saiu.
 
 export const PAUSA_ENTRE_NOTAS_MS = 4000;
+
+/**
+ * true quando a resposta de uma rota foi o limite de chamadas do Tiny: 429,
+ * ou a mensagem do Tiny ("API Bloqueada - Excedido o número de acessos") vinda
+ * em outro status. Só vale para passos que não gravaram nada ao falhar
+ * (criar o rascunho, emitir).
+ */
+export function recusaPorLimite(erro) {
+  return erro?.status === 429 || /api bloqueada|excedido o n[uú]mero de acessos/i.test(String(erro?.message ?? ''));
+}
+
+/** Monta o erro de uma nota que o lote não cria sozinho: os alertas do preview pedem conferência. */
+export function erroDeConferencia(alertas) {
+  return new Error(
+    'Precisa de conferência antes de criar a nota — use "Criar e emitir" na linha:\n' +
+      alertas.map((a) => `• ${a}`).join('\n')
+  );
+}
 export const ESPERA_LIMITE_S = 60;
 export const TENTATIVAS_NO_LIMITE = 5;
 

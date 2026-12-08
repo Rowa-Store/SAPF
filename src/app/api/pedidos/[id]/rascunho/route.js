@@ -26,6 +26,7 @@
 
 import {
   avisoDeTrocas,
+  erroDeLimite,
   garantirContribuinteIcms,
   incluirNotaTrocandoProdutosPai,
   obterNota,
@@ -221,6 +222,9 @@ export async function POST(request, { params }) {
         avisoDoCadastro(cadastroItens),
     });
   } catch (erro) {
+    // Limite de chamadas do Tiny: nada foi incluído. 429 sem guardar erro —
+    // a emissão em lote espera e tenta de novo.
+    if (erroDeLimite(erro.message)) return erroJson(`O Tiny recusou a inclusão da nota: ${erro.message}`, 429, { limite: true });
     console.error(`[rascunho] Tiny recusou a inclusão do pedido ${gid}:`, erro);
     // Com rascunho anterior, o status NÃO vira "erro": o rascunho que já
     // existe deixaria de ser emitível. Só a mensagem fica guardada.

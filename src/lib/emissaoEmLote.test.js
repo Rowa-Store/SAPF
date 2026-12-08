@@ -78,3 +78,10 @@ test('cancelar durante a espera do limite deixa a nota como não enviada', async
   assert.equal(r.falhas.length, 0);
   assert.equal(r.cancelado, true);
 });
+
+test('recusaPorLimite: 429 ou a mensagem do Tiny em outro status', async () => {
+  const { recusaPorLimite } = await import('./emissaoEmLote.js');
+  assert.equal(recusaPorLimite(Object.assign(new Error('x'), { status: 429 })), true);
+  assert.equal(recusaPorLimite(Object.assign(new Error('API Bloqueada - Excedido o número de acessos a API'), { status: 422 })), true);
+  assert.equal(recusaPorLimite(Object.assign(new Error('CNPJ inválido'), { status: 502 })), false);
+});

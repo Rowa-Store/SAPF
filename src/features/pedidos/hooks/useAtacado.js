@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { somarDias } from '@/lib/datas';
 import { textoEmailFranquia } from '@/lib/format';
+import { erroDeConferencia, recusaPorLimite } from '@/lib/emissaoEmLote';
 
 export const FILTROS_VAZIOS = {
   naoEmitidas: false,
@@ -64,6 +65,9 @@ export function useAtacado({ api = '/api/pedidos' } = {}) {
   const [acoes, setAcoes] = useState({});
   // ids já conferidos automaticamente nesta carga — não repete a cada render.
   const conferidos = useRef(new Set());
+  // Rascunhos criados pela emissão em lote: numa nova tentativa (limite do
+  // Tiny na emissão), a fila não cria outro.
+  const rascunhosDoLote = useRef(new Set());
 
   const carregar = useCallback(async ({ cursor = null, busca = '', dia: diaPedido = null } = {}) => {
     setCarregando(true);
@@ -259,23 +263,33 @@ export function useAtacado({ api = '/api/pedidos' } = {}) {
   }
 
   /**
-   * Uma nota da emissão em lote (ver useEmissaoEmLote): nunca lança. `limite`
-   * quando o Tiny recusou por excesso de chamadas — nada foi emitido e a fila
-   * tenta de novo, então a linha não fica com erro.
+   * Uma nota da emissão em lote (ver useEmissaoEmLote): nunca lança. Sem
+   * rascunho, monta o preview e só cria (e emite) se ele vier sem alertas —
+   * com alerta, o pedido fica para conferir na linha. `limite` quando o Tiny
+   * recusou por excesso de chamadas: nada foi gravado naquele passo e a fila
+   * tenta de novo (pulando o rascunho, se ele já saiu).
    */
   async function emitirNoLote(p) {
     definirAcao(p.id, { fase: 'enviando' });
     try {
+      if (p.status !== 'rascunho_criado' && !rascunhosDoLote.current.has(p.id)) {
+        const dados = await lerJson(await fetch(`${api}/${p.id}/preview`), 'Falha ao montar o preview do pedido');
+        if (dados.alertas?.length > 0) throw Object.assign(erroDeConferencia(dados.alertas), { conferir: true });
+        if (dados.transporteBloqueado) throw Object.assign(new Error(dados.transporteBloqueado), { conferir: true });
+        await enviarRascunho(p, dados);
+        rascunhosDoLote.current.add(p.id);
+      }
       const corpo = await enviarEmissao(p);
       definirAcao(p.id, null);
       return { ok: true, corpo };
     } catch (e) {
-      if (e.status === 429) {
+      if (recusaPorLimite(e)) {
         definirAcao(p.id, null);
         return { ok: false, limite: true, erro: e.message };
       }
       definirAcao(p.id, { fase: 'erro', erro: e.message });
-      atualizarLinha(p.id, { erro: e.message, erroEm: new Date().toISOString() });
+      // A conferência não é erro do Tiny: não marca a linha.
+      if (!e.conferir) atualizarLinha(p.id, { erro: e.message, erroEm: new Date().toISOString() });
       return { ok: false, erro: e.message };
     }
   }

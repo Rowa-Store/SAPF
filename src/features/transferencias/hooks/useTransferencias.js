@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ITENS_POR_PAGINA } from '@/lib/constants';
 import { somarDias } from '@/lib/datas';
+import { erroDeConferencia, recusaPorLimite } from '@/lib/emissaoEmLote';
 
 export const FILTROS_VAZIOS = {
   naoEmitidas: false,
@@ -54,6 +55,9 @@ export function useTransferencias() {
   const [acoes, setAcoes] = useState({});
   // ids já conferidos automaticamente nesta carga — não repete a cada render.
   const conferidos = useRef(new Set());
+  // Rascunhos criados pela emissão em lote: numa nova tentativa (limite do
+  // Tiny na emissão), a fila não cria outro.
+  const rascunhosDoLote = useRef(new Set());
 
   const carregar = useCallback(async ({ busca = '', dia: diaPedido = null } = {}) => {
     setCarregando(true);
@@ -220,23 +224,36 @@ export function useTransferencias() {
   }
 
   /**
-   * Uma nota da emissão em lote (ver useEmissaoEmLote): nunca lança. `limite`
-   * quando o Tiny recusou por excesso de chamadas — nada foi emitido e a fila
-   * tenta de novo, então a linha não fica com erro.
+   * Uma nota da emissão em lote (ver useEmissaoEmLote): nunca lança. Sem
+   * rascunho, monta o preview e só cria (e emite) se ele vier sem alertas —
+   * com alerta, a transferência fica para conferir na linha. `limite` quando
+   * o Tiny recusou por excesso de chamadas: nada foi gravado naquele passo e
+   * a fila tenta de novo (pulando o rascunho, se ele já saiu).
    */
   async function emitirNoLote(t) {
     definirAcao(t.id, { fase: 'enviando' });
     try {
+      if (t.situacaoFiscal !== 'rascunho_criado' && !rascunhosDoLote.current.has(t.id)) {
+        const dados = await lerJson(
+          await fetch(`/api/transferencias/${t.id}/preview`),
+          'Falha ao montar o preview da transferência'
+        );
+        if (dados.alertas?.length > 0) throw Object.assign(erroDeConferencia(dados.alertas), { conferir: true });
+        if (!dados.podeCriar) throw Object.assign(new Error('A nota desta transferência não pode ser criada — confira na linha.'), { conferir: true });
+        await enviarRascunho(t);
+        rascunhosDoLote.current.add(t.id);
+      }
       const corpo = await enviarEmissao(t);
       definirAcao(t.id, null);
       return { ok: true, corpo };
     } catch (e) {
-      if (e.status === 429) {
+      if (recusaPorLimite(e)) {
         definirAcao(t.id, null);
         return { ok: false, limite: true, erro: e.message };
       }
       definirAcao(t.id, { fase: 'erro', erro: e.message });
-      atualizarLinha(t.id, { erro: e.message, erroEm: new Date().toISOString() });
+      // A conferência não é erro do Tiny: não marca a linha.
+      if (!e.conferir) atualizarLinha(t.id, { erro: e.message, erroEm: new Date().toISOString() });
       return { ok: false, erro: e.message };
     }
   }

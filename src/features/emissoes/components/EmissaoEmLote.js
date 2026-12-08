@@ -14,7 +14,7 @@ export function BotaoSelecionarMultiplos({ lote }) {
       title={
         lote.selecionando
           ? 'Sai da seleção sem emitir nada'
-          : 'Marca várias notas pendentes (com rascunho criado) para emitir de uma vez'
+          : 'Marca várias notas ainda não emitidas para emitir de uma vez'
       }
     >
       {lote.selecionando ? 'Sair da seleção' : 'Selecionar múltiplos'}
@@ -118,7 +118,7 @@ export function BarraEmissaoEmLote({ lote, itens, nomeDe, descreverEmitida }) {
           )}
           {falhas.length > 0 && (
             <>
-              <p style={{ marginBottom: 0 }}>Com erro — veja o erro na linha e tente de novo:</p>
+              <p style={{ marginBottom: 0 }}>Não saíram — veja o motivo na linha:</p>
               <ul>
                 {falhas.map(({ item, erro }) => (
                   <li key={item.id} className="texto-erro">
@@ -149,8 +149,9 @@ export function BarraEmissaoEmLote({ lote, itens, nomeDe, descreverEmitida }) {
       <div className="barra-lote confirmacao">
         <span className="barra-lote-contagem">
           <strong>Emitir {escolhidos.length} nota(s)?</strong> {escolhidos.map(nomeDe).join(', ')}. Isso dá valor
-          fiscal real e é irreversível. As notas saem uma por vez, com uma pausa entre elas por causa do limite da API
-          do Tiny — dá para cancelar no meio.
+          fiscal real e é irreversível. Quem ainda não tem rascunho ganha um agora, montado do Shopify — se a nota
+          tiver algum alerta, ela é pulada para você conferir na linha. As notas saem uma por vez, com uma pausa entre
+          elas por causa do limite da API do Tiny — dá para cancelar no meio.
         </span>
         <div className="grupo-botoes">
           <button onClick={() => lote.iniciar(itens)}>Sim, emitir {escolhidos.length}</button>
@@ -166,7 +167,7 @@ export function BarraEmissaoEmLote({ lote, itens, nomeDe, descreverEmitida }) {
     <div className="barra-lote">
       <span className="barra-lote-contagem">
         {pendentes === 0
-          ? 'Nenhuma nota pendente de emissão nesta lista (só entram as que já têm rascunho no Tiny).'
+          ? 'Nenhuma nota pendente de emissão nesta lista.'
           : `${escolhidos.length} de ${pendentes} nota(s) pendente(s) selecionada(s)`}
       </span>
       <div className="grupo-botoes">

@@ -4,8 +4,9 @@ import { useRef, useState } from 'react';
 import { emitirEmLote } from '@/lib/emissaoEmLote';
 
 /**
- * Seleção múltipla e emissão em lote das notas pendentes (rascunho criado,
- * ainda não emitido) — usada nas notas B2B e nas transferências.
+ * Seleção múltipla e emissão em lote das notas ainda não emitidas — usada
+ * nas notas B2B e nas transferências. Quem não tem rascunho ganha um na hora
+ * (ver `emitirNoLote` em useAtacado / useTransferencias).
  *
  * "Selecionar múltiplos" liga o modo de seleção (checkbox nas linhas que dá
  * para emitir); "Emitir N notas" pede confirmação na própria tela e roda a

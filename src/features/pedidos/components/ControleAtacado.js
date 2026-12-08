@@ -179,9 +179,11 @@ export default function ControleAtacado({ canal = 'b2b', somenteLeitura = false 
     verErro,
   } = useAtacado({ api: config.api });
 
-  // Emissão em lote: só os que já têm rascunho no Tiny e ainda não saíram.
+  // Emissão em lote: todo pedido com nota a emitir — com rascunho só emite;
+  // sem rascunho, cria e emite (se o preview vier sem alertas). Transporte
+  // sem cadastro fica de fora: nada é criado até resolver.
   const lote = useEmissaoEmLote({
-    pendente: (p) => p.status === 'rascunho_criado' && !!p.tinyNotaId && !p.notaEmitida,
+    pendente: (p) => !p.notaEmitida && !p.transporte?.problema,
     emitirUm: emitirNoLote,
   });
   const selecionando = emLote && lote.selecionando;

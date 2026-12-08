@@ -160,9 +160,10 @@ export default function ControleTransferencias() {
     verErro,
   } = useTransferencias();
 
-  // Emissão em lote: só as que já têm rascunho no Tiny e ainda não saíram.
+  // Emissão em lote: toda transferência com nota a emitir — com rascunho só
+  // emite; sem rascunho, cria e emite (se o preview vier sem alertas).
   const lote = useEmissaoEmLote({
-    pendente: (t) => t.situacaoFiscal === 'rascunho_criado' && !!t.tinyNotaId && !t.notaEmitida && !t.bloqueio,
+    pendente: (t) => !t.notaEmitida && !t.bloqueio && t.status !== 'CANCELED',
     emitirUm: emitirNoLote,
   });
   const colunas = COLUNAS + (lote.selecionando ? 1 : 0);
