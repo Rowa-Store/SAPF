@@ -7,7 +7,6 @@
 
 'use client';
 
-import AbasAtacado from '@/components/ui/AbasAtacado';
 import Modal from '@/components/ui/Modal';
 import { formatarCnpj, formatarDataCurta } from '@/lib/format';
 import { useTransportadoras } from '../hooks/useTransportadoras';
@@ -229,7 +228,6 @@ export default function CadastroTransportadoras() {
 
   return (
     <>
-      <AbasAtacado />
       <div className="cabecalho-pagina">
         <h2>Transportadoras do B2B</h2>
         <div className="grupo-botoes">

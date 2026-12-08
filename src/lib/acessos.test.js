@@ -20,7 +20,8 @@ test('varejo abre só o B2C e as rotas de nota que ele usa', () => {
     assert.ok(podeAcessar('varejo', `/api/pedidos/123/${acao}`), acao);
   }
   assert.ok(!podeAcessar('varejo', '/api/pedidos'));
-  assert.ok(!podeAcessar('varejo', '/api/pedidos/pecas'));
+  assert.ok(!podeAcessar('varejo', '/pecas'));
+  assert.ok(!podeAcessar('varejo', '/api/pecas'));
   assert.ok(!podeAcessar('varejo', '/api/pedidos/123/preview'));
   assert.ok(!podeAcessar('varejo', '/api/pedidos/123/email'));
   assert.ok(!podeAcessar('varejo', '/pedidos'));
@@ -33,19 +34,20 @@ test('varejo abre só o B2C e as rotas de nota que ele usa', () => {
   assert.ok(podeAcessar('admin', '/varejo/emissoes'));
 });
 
-test('financeiro abre B2B, boletos e transferências, e não o B2C', () => {
+test('financeiro abre B2B, boletos, transferências e peças, e não o B2C', () => {
   for (const c of [
     '/pedidos',
     '/pedidos/transportadoras',
     '/pedidos/clientes',
-    '/pedidos/pecas',
+    '/pedidos/pecas', // endereço antigo, redireciona para /pecas
     '/pedidos/123/rascunho',
     '/boletos',
     '/transferencias',
     '/transferencias/9/rascunho/editar',
+    '/pecas',
     '/api/pedidos',
     '/api/pedidos/123/email',
-    '/api/pedidos/pecas',
+    '/api/pecas',
     '/api/boletos/caixa',
     '/api/transferencias/9/emitir',
     '/api/transportadoras/1/clientes',
@@ -59,6 +61,28 @@ test('financeiro abre B2B, boletos e transferências, e não o B2C', () => {
   assert.ok(!podeAcessar('financeiro', '/sysinfo'));
   // prefixo não vaza para nomes parecidos
   assert.ok(!podeAcessar('financeiro', '/boletosx'));
+});
+
+test('atacado abre só as peças e o cadastro de clientes franqueados', () => {
+  for (const c of ['/pecas', '/api/pecas', '/pedidos/clientes', '/api/franquias', '/api/transportadoras']) {
+    assert.ok(podeAcessar('atacado', c), c);
+  }
+  for (const c of [
+    '/pedidos',
+    '/pedidos/transportadoras',
+    '/pedidos/123/rascunho',
+    '/pedidos/pecas',
+    '/api/pedidos',
+    '/api/pedidos/123/emitir',
+    '/api/transportadoras/1',
+    '/api/transportadoras/1/clientes',
+    '/boletos',
+    '/transferencias',
+    '/varejo',
+    '/acessos',
+  ]) {
+    assert.ok(!podeAcessar('atacado', c), c);
+  }
 });
 
 test('admin abre tudo; sem papel só a tela inicial', () => {
@@ -79,8 +103,15 @@ test('só o admin abre a gestão de acessos', () => {
 
 test('menu segue o papel', () => {
   assert.deepEqual(areasDoPapel('varejo').map((a) => a.href), ['/varejo']);
-  assert.deepEqual(areasDoPapel('financeiro').map((a) => a.href), ['/pedidos', '/boletos', '/transferencias']);
+  assert.deepEqual(areasDoPapel('financeiro').map((a) => a.href), ['/pedidos', '/boletos', '/transferencias', '/pecas']);
   assert.equal(areasDoPapel(undefined).length, 0);
+  // o atacado entra no B2B pelos clientes franqueados
+  const atacado = areasDoPapel('atacado');
+  assert.deepEqual(atacado.map((a) => a.href), ['/pedidos/clientes', '/pecas']);
+  assert.equal(atacado[0].rotulo, 'B2B');
+  assert.match(atacado[0].descricao, /clientes franqueados/);
+  assert.ok(!('entradas' in atacado[0]));
+  assert.ok(areasDoPapel('financeiro')[0].descricao.includes('emitir'));
 });
 
 test('gerente vê o B2C e a contagem de emissões, sem escrever nada', () => {

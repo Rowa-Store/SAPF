@@ -1,7 +1,7 @@
 'use client';
 
 // Abas da área Olist. Fica no topo das telas, no lugar do título — mesmo
-// formato de AbasAtacado.
+// formato das abas do B2B (Abas.js).
 
 import { usePathname } from 'next/navigation';
 

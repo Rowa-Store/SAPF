@@ -398,7 +398,7 @@ const resumoDoPedido = (o) => ({
 
 const itemDoRelatorio = (l, quantidade) => ({ produto: l.product?.title ?? l.title, tamanho: l.variantTitle ?? '', quantidade });
 
-/** Rascunho no formato do relatório de peças em rascunhos (/pedidos/pecas). */
+/** Rascunho no formato do relatório de peças em rascunhos (/pecas). */
 function resumirRascunho(r) {
   return {
     nome: r.name,
@@ -420,7 +420,7 @@ function rascunhoDeOrigem(pedido) {
 /**
  * Uma página dos pedidos rascunho criados desde `desde` (instante ISO, UTC),
  * de qualquer status, com os itens e o pedido em que cada um virou. Para o
- * relatório de peças em rascunhos (/pedidos/pecas).
+ * relatório de peças em rascunhos (/pecas).
  */
 export async function paginaDeRascunhos({ desde, cursor = null, limite = 100 }) {
   const dados = await shopifyGraphQL(QUERY_RASCUNHOS, { limite, cursor, busca: `created_at:>='${desde}'` });

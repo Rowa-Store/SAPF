@@ -1,5 +1,5 @@
-// GET /api/pedidos/pecas — os rascunhos do Shopify que têm alguma das peças
-// (`peca=...&peca=...`), já com os itens delas, para a tela /pedidos/pecas.
+// GET /api/pecas — os rascunhos do Shopify que têm alguma das peças
+// (`peca=...&peca=...`), já com os itens delas, para a tela /pecas.
 // Só lê. Responde 429 quando o Shopify recusa por limite de custo.
 //
 // Duas buscas:

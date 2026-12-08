@@ -22,7 +22,7 @@ export function usePecasEmRascunhos() {
 
   async function lerPagina(parametros) {
     for (;;) {
-      const resposta = await fetch(`/api/pedidos/pecas?${parametros}`);
+      const resposta = await fetch(`/api/pecas?${parametros}`);
       if (resposta.status === 429) {
         for (let s = ESPERA_LIMITE_S; s > 0; s -= 1) {
           if (parar.current) return null;

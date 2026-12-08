@@ -1,4 +1,4 @@
-// pecasEmRascunhos.js — relatório de peças em rascunhos (/pedidos/pecas).
+// pecasEmRascunhos.js — relatório de peças em rascunhos (/pecas).
 //
 // A pessoa digita os nomes das peças (uma por linha); cada item de rascunho
 // cujo modelo é uma delas entra no relatório. O modelo é o título do produto

@@ -7,7 +7,6 @@
 
 'use client';
 
-import AbasAtacado from '@/components/ui/AbasAtacado';
 import Modal from '@/components/ui/Modal';
 import { formatarCnpj, formatarDataCurta } from '@/lib/format';
 import { formatarMarkup, MARKUP_PADRAO } from '@/lib/fiscal/markup';
@@ -242,7 +241,6 @@ export default function CadastroFranquias() {
 
   return (
     <>
-      <AbasAtacado />
       <div className="cabecalho-pagina">
         <h2>Clientes franqueados</h2>
         <div className="grupo-botoes">

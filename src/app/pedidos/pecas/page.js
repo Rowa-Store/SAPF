@@ -1,3 +1,8 @@
-// Entrada de rota do relatório de peças em rascunhos.
+// O relatório de peças em rascunhos virou módulo próprio (/pecas) — o
+// endereço antigo continua valendo para quem tem o link salvo.
 
-export { default } from '@/features/pedidos/components/PecasEmRascunhos';
+import { redirect } from 'next/navigation';
+
+export default function PecasAntigo() {
+  redirect('/pecas');
+}

@@ -1,3 +1,13 @@
 // Entrada de rota do cadastro de transportadoras do atacado.
 
-export { default } from '@/features/transportadoras/components/CadastroTransportadoras';
+import AbasAtacado from '@/components/ui/AbasAtacado';
+import CadastroTransportadoras from '@/features/transportadoras/components/CadastroTransportadoras';
+
+export default function Page() {
+  return (
+    <>
+      <AbasAtacado />
+      <CadastroTransportadoras />
+    </>
+  );
+}

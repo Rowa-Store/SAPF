@@ -23,9 +23,11 @@ const REGRAS = {
     '/rascunhos', // endereço antigo, redireciona para /pedidos
     '/boletos',
     '/transferencias',
+    '/pecas', // peças em rascunhos
     '/api/pedidos',
     '/api/boletos',
     '/api/transferencias',
+    '/api/pecas',
     '/api/transportadoras', // cadastro e troca de transportadora no rascunho
     '/api/franquias', // cadastro de clientes franqueados
   ],
@@ -36,6 +38,10 @@ const REGRAS = {
     // pelas rotas de /api/pedidos/[id] — só essas, não a lista B2B.
     /^\/api\/pedidos\/[^/]+\/(rascunho|emitir|situacao|danfe)$/,
   ],
+  // Atacado vê as peças em rascunhos e, do B2B, só o cadastro de clientes
+  // franqueados — com a lista de transportadoras, que alimenta a escolha no
+  // formulário.
+  atacado: ['/pecas', '/api/pecas', '/pedidos/clientes', '/api/franquias', /^\/api\/transportadoras$/],
   // Gerente só VÊ o B2C e a contagem de emissões: a lista, a situação da
   // nota (que a lista confere sozinha) e o DANFE — sem preview, rascunho
   // nem emissão.
@@ -51,6 +57,7 @@ export const PAPEIS = {
   financeiro: 'Financeiro',
   varejo: 'Varejo',
   gerente: 'Gerente',
+  atacado: 'Atacado',
 };
 
 function casa(regra, caminho) {
@@ -82,7 +89,14 @@ export function somenteLeituraNoVarejo(papel) {
   return papel !== 'admin' && !podeAcessar(papel, '/api/pedidos/0/emitir');
 }
 
-/** Áreas do menu que o papel abre, na ordem de AREAS. */
+/**
+ * Áreas do menu que o papel abre, na ordem de AREAS. Quem não abre a página
+ * principal da área, mas abre outra dela (`entradas`), entra por essa: o
+ * atacado vê o B2B pelos clientes franqueados.
+ */
 export function areasDoPapel(papel) {
-  return AREAS.filter((a) => podeAcessar(papel, a.href));
+  return AREAS.flatMap(({ entradas = [], ...area }) => {
+    const entrada = [area, ...entradas].find((e) => podeAcessar(papel, e.href));
+    return entrada ? [{ ...area, ...entrada }] : [];
+  });
 }

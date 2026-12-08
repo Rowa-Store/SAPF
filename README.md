@@ -88,12 +88,16 @@ responde 403). Menu e tela inicial mostram só as áreas do papel.
 | Papel | Áreas |
 |---|---|
 | `admin` | Tudo |
-| `financeiro` | B2B (com transportadoras e clientes), Boletos, Transferências |
+| `financeiro` | B2B (com transportadoras e clientes), Boletos, Transferências, Peças |
 | `varejo` | B2C |
+| `gerente` | B2C e a contagem de emissões, só para ver |
+| `atacado` | Peças e, do B2B, só o cadastro de clientes franqueados |
 
 As regras (inclusive quais APIs cada papel chama) ficam em
 `src/lib/acessos.js`; o papel de cada e-mail fica na tabela `acessos`.
-Uma vez só, rode `supabase/acessos.sql` no SQL Editor (cria a tabela).
+Uma vez só, rode `supabase/acessos.sql` no SQL Editor (cria a tabela);
+quem criou a tabela antes dos papéis `gerente` e `atacado` roda também
+`supabase/acessos-gerente.sql` e `supabase/acessos-atacado.sql`.
 Para dar acesso a alguém: crie o usuário em **Authentication > Users > Add
 user** (marque "Auto Confirm User") e, no **Table Editor**, insira uma linha
 em `acessos` com o e-mail (em minúsculas) e o papel. Quem não está na

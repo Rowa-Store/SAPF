@@ -5,6 +5,13 @@ export const AREAS = [
     href: '/pedidos',
     rotulo: 'B2B',
     descricao: 'Pedidos B2B do Shopify (atacado e franquia): criar o rascunho, emitir a nota fiscal e baixar o DANFE.',
+    // Para quem não abre as notas (/pedidos), mas abre uma aba da área.
+    entradas: [
+      {
+        href: '/pedidos/clientes',
+        descricao: 'Cadastro dos clientes franqueados: dados, IE, markup e transportadora de cada um.',
+      },
+    ],
   },
   {
     href: '/varejo',
@@ -20,6 +27,11 @@ export const AREAS = [
     href: '/transferencias',
     rotulo: 'Transferências',
     descricao: 'Transferências de estoque entre lojas e a nota fiscal de cada uma.',
+  },
+  {
+    href: '/pecas',
+    rotulo: 'Peças',
+    descricao: 'Em que rascunhos e pedidos do Shopify estão as peças digitadas, por cor e tamanho, com PDF para separar.',
   },
   {
     href: '/olist',

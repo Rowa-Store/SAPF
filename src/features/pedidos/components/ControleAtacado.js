@@ -8,7 +8,6 @@
 'use client';
 
 import { Fragment } from 'react';
-import AbasAtacado from '@/components/ui/AbasAtacado';
 import IconePdf from '@/components/ui/IconePdf';
 import NavegacaoDia from '@/components/ui/NavegacaoDia';
 import { formatarDataCurta, formatarDataHoraCurta, formatarMoeda, formatarMoedaOuTraco } from '@/lib/format';
@@ -198,7 +197,6 @@ export default function ControleAtacado({ canal = 'b2b', somenteLeitura = false 
 
   return (
     <>
-      {b2b && <AbasAtacado />}
 
       <div className="cartao">
         <div className="campos">

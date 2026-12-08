@@ -14,12 +14,13 @@
 --   financeiro  — B2B, Boletos e Transferências
 --   varejo      — B2C
 --   gerente     — B2C e a contagem de emissões, só para ver (sem emitir)
+--   atacado     — Peças em rascunhos e o cadastro de clientes franqueados
 -- Quem não está na tabela entra, mas não vê nenhuma área. Trocar o papel ou
 -- apagar a linha vale na próxima página que a pessoa abrir.
 
 create table if not exists acessos (
   email text primary key check (email = lower(email)),
-  papel text not null check (papel in ('admin', 'financeiro', 'varejo', 'gerente')),
+  papel text not null check (papel in ('admin', 'financeiro', 'varejo', 'gerente', 'atacado')),
   criado_em timestamptz default now()
 );
 

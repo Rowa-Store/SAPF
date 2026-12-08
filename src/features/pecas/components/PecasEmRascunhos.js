@@ -1,4 +1,4 @@
-// /pedidos/pecas — em que rascunhos e pedidos estão as peças digitadas.
+// /pecas — em que rascunhos e pedidos estão as peças digitadas.
 //
 // Para separar peças guardadas em outro estoque: a pessoa digita as peças
 // (uma por linha) e a data inicial — ou os números de rascunhos e pedidos —,
@@ -13,7 +13,6 @@
 'use client';
 
 import { useState } from 'react';
-import AbasAtacado from '@/components/ui/AbasAtacado';
 import { hoje, somarDias } from '@/lib/datas';
 import { MAXIMO_DE_NUMEROS, filtrarRelatorio, lerNumeros, lerPecas } from '@/lib/pecasEmRascunhos';
 import { usePecasEmRascunhos } from '../hooks/usePecasEmRascunhos';
@@ -119,7 +118,6 @@ export default function PecasEmRascunhos() {
 
   return (
     <>
-      <AbasAtacado />
       <div className="cabecalho-pagina">
         <h2>Peças em rascunhos</h2>
       </div>

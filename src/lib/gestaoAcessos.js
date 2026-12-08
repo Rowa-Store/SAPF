@@ -11,6 +11,7 @@ export const DESCRICAO_PAPEIS = {
   financeiro: 'B2B, Boletos e Transferências.',
   varejo: 'B2C: cria o rascunho e emite a nota.',
   gerente: 'B2C e a contagem de emissões, só para ver (sem emitir).',
+  atacado: 'Peças em rascunhos e o cadastro de clientes franqueados.',
 };
 
 /** Mínimo do Supabase Auth (o projeto pode exigir mais; o erro dele volta para a tela). */
