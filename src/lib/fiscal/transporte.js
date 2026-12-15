@@ -132,3 +132,198 @@ export function pesoDaNota(valor) {
   }
   return kg != null && Number.isFinite(kg) && kg > 0 ? kg.toFixed(3) : null;
 }
+
+// ---------------------------------------------------------------------------
+// Metafield `custom.transportadora` do pedido — texto livre digitado no
+// Shopify: "correios", "retirada" ou o nome (ou um pedaço do nome) de uma
+// transportadora do cadastro. Quando vem preenchido, manda no transporte da
+// nota, por cima da transportadora anexada ao cliente.
+// ---------------------------------------------------------------------------
+
+function normalizarTexto(valor) {
+  return String(valor ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/** Pedaço mínimo para casar com o nome — "a" ou "tr" casaria com tudo. */
+const MINIMO_TRECHO = 3;
+
+/** Palavras que não identificam a transportadora: tipo de empresa, ramo e
+ *  ligação. "Azul Transportes" e "AZUL LINHAS AEREAS BRASILEIRAS S.A." só
+ *  têm "azul" de significativo — e é por ele que casam. */
+const PALAVRAS_GENERICAS = new Set([
+  'transporte', 'transportes', 'transportadora', 'transportadoras', 'logistica', 'log',
+  'carga', 'cargas', 'cargo', 'encomenda', 'encomendas', 'rodoviario', 'rodoviarios', 'rodoviaria',
+  'urgente', 'urgentes', 'servico', 'servicos', 'express', 'expresso', 'entregas',
+  'ltda', 'sa', 's', 'a', 'me', 'epp', 'eireli', 'cia', 'companhia',
+  'e', 'de', 'do', 'da', 'dos', 'das',
+]);
+
+function palavrasSignificativas(normalizado) {
+  return normalizado.split(' ').filter((p) => p.length >= 2 && !PALAVRAS_GENERICAS.has(p));
+}
+
+/** "Transportadora" sem nome ("transportadora", "Transp.", "via transportadora",
+ *  "transportadora do cliente"): a nota vai com a transportadora anexada ao
+ *  cliente. */
+const PALAVRAS_TRANSPORTADORA = new Set([
+  'transportadora', 'transportadoras', 'transportador', 'transportadores',
+  'transporte', 'transportes', 'transp', 'tranportadora', 'trasportadora',
+]);
+const PALAVRAS_DE_LIGACAO = new Set([
+  'via', 'por', 'pela', 'pelo', 'com', 'de', 'da', 'do', 'a', 'o', 'na', 'no',
+  'cliente', 'dele', 'dela', 'sua', 'propria', 'proprio', 'anexada', 'vinculada', 'cadastrada',
+]);
+
+function pedeTransportadoraDoCliente(normalizado) {
+  const palavras = normalizado.split(' ');
+  return (
+    palavras.some((p) => PALAVRAS_TRANSPORTADORA.has(p)) &&
+    palavras.every((p) => PALAVRAS_TRANSPORTADORA.has(p) || PALAVRAS_DE_LIGACAO.has(p))
+  );
+}
+
+/**
+ * Lê o metafield e diz qual transporte a nota leva.
+ *
+ * @param {string} texto valor do metafield
+ * @param {object[]} transportadoras linhas da tabela `transportadoras`
+ * @returns {{ tipo: 'vazio'|'correios'|'retirada'|'do_cliente'|'transportadora'|'nao_cadastrada'|'ambigua'|'inativa',
+ *   texto: string, transportadora?: object, candidatas?: object[] }}
+ *   - vazio: metafield em branco — vale a regra antiga (cliente anexado ou Correios);
+ *   - do_cliente: "transportadora" sem nome — quem decide é a transportadora
+ *     anexada ao cliente, que precisa existir (ver a rota do preview);
+ *   - nao_cadastrada / ambigua / inativa: a nota não pode sair até corrigir.
+ */
+export function resolverTransporte(texto, transportadoras = []) {
+  const bruto = String(texto ?? '').trim();
+  const alvo = normalizarTexto(bruto);
+  if (!alvo) return { tipo: 'vazio', texto: bruto };
+  if (alvo === 'correios' || alvo === 'correio') return { tipo: 'correios', texto: bruto };
+  if (alvo === 'retirada' || alvo === 'retirar' || alvo === 'retira') return { tipo: 'retirada', texto: bruto };
+  if (pedeTransportadoraDoCliente(alvo)) return { tipo: 'do_cliente', texto: bruto };
+
+  // Casa nos dois sentidos: "jadlog" acha "JADLOG LOGISTICA S.A." e
+  // "Braspress Transportes Urgentes Ltda" acha "BRASPRESS".
+  const casa = (t) => {
+    const nome = normalizarTexto(t.nome);
+    if (!nome) return false;
+    if (nome === alvo) return true;
+    return (alvo.length >= MINIMO_TRECHO && nome.includes(alvo)) || (nome.length >= MINIMO_TRECHO && alvo.includes(nome));
+  };
+  // Sem nenhum trecho em comum, tenta pelas palavras significativas: todas as
+  // do lado mais curto têm que estar no outro ("Azul Transportes" acha
+  // "AZUL LINHAS AEREAS BRASILEIRAS S.A.").
+  const palavrasAlvo = palavrasSignificativas(alvo);
+  const casaPorPalavras = (t) => {
+    const palavrasNome = palavrasSignificativas(normalizarTexto(t.nome));
+    if (!palavrasAlvo.length || !palavrasNome.length) return false;
+    const [menor, maior] =
+      palavrasAlvo.length <= palavrasNome.length ? [palavrasAlvo, palavrasNome] : [palavrasNome, palavrasAlvo];
+    return menor.every((p) => maior.includes(p));
+  };
+  let encontradas = transportadoras.filter(casa);
+  if (encontradas.length === 0) encontradas = transportadoras.filter(casaPorPalavras);
+  const ativas = encontradas.filter((t) => t.ativo !== false);
+
+  if (ativas.length === 1) return { tipo: 'transportadora', texto: bruto, transportadora: ativas[0] };
+  if (ativas.length > 1) {
+    // Nome idêntico desempata ("Jadlog" com "JADLOG" e "JADLOG CARGAS").
+    const exata = ativas.filter((t) => normalizarTexto(t.nome) === alvo);
+    if (exata.length === 1) return { tipo: 'transportadora', texto: bruto, transportadora: exata[0] };
+    return { tipo: 'ambigua', texto: bruto, candidatas: ativas };
+  }
+  if (encontradas.length > 0) return { tipo: 'inativa', texto: bruto, candidatas: encontradas };
+  return { tipo: 'nao_cadastrada', texto: bruto };
+}
+
+/** Problema do transporte informado no pedido, para a tela; null quando está ok. */
+export function problemaDoTransporte(resolvido) {
+  const nomes = (resolvido.candidatas ?? []).map((t) => t.nome).join(', ');
+  switch (resolvido.tipo) {
+    case 'nao_cadastrada':
+      return (
+        `O pedido pede a transportadora "${resolvido.texto}" (metafield transportadora), mas ela não está no ` +
+        'cadastro de transportadoras. Cadastre antes de criar a nota.'
+      );
+    case 'ambigua':
+      return (
+        `"${resolvido.texto}" (metafield transportadora) casa com mais de uma transportadora do cadastro: ${nomes}. ` +
+        'Escreva o nome mais completo no Shopify.'
+      );
+    case 'inativa':
+      return (
+        `"${resolvido.texto}" (metafield transportadora) é de uma transportadora inativa no cadastro: ${nomes}. ` +
+        'Reative ou escolha outra.'
+      );
+    default:
+      return null;
+  }
+}
+
+/** Bloco de transporte da nota para o transporte resolvido; undefined = regra antiga. */
+export function blocoDoTransporte(resolvido) {
+  if (resolvido.tipo === 'correios') return TRANSPORTE_PADRAO;
+  if (resolvido.tipo === 'retirada') return TRANSPORTE_RETIRADA;
+  if (resolvido.tipo === 'transportadora') return transporteDaTransportadora(resolvido.transportadora);
+  return undefined;
+}
+
+/** Campos da nota que formam o bloco de transporte (ver TRANSPORTE_PADRAO e
+ *  transporteDaTransportadora). */
+const CAMPOS_DO_TRANSPORTE = ['forma_envio', 'forma_frete', 'transportador'];
+
+/**
+ * Troca o bloco de transporte de uma nota já montada. Os campos antigos saem
+ * antes — a retirada não tem `transportador`, e sobrar o anterior mandaria a
+ * nota com quem não vai levar.
+ */
+export function trocarTransporte(notaFiscal, bloco) {
+  const nota = { ...notaFiscal };
+  for (const campo of CAMPOS_DO_TRANSPORTE) delete nota[campo];
+  return { ...nota, ...bloco };
+}
+
+/**
+ * Transporte escolhido à mão na tela do rascunho, só para aquele pedido —
+ * não mexe no metafield nem na transportadora anexada ao cliente.
+ * `opcao`: 'correios', 'retirada' ou uma linha da tabela `transportadoras`.
+ */
+export function transporteEscolhido(opcao) {
+  if (opcao === 'correios') return { tipo: 'correios', nome: TRANSPORTE_PADRAO.transportador.nome, bloco: TRANSPORTE_PADRAO };
+  if (opcao === 'retirada') return { tipo: 'retirada', nome: 'Retirada pelo cliente', bloco: TRANSPORTE_RETIRADA };
+  return { tipo: 'transportadora', nome: opcao.nome, id: opcao.id, bloco: transporteDaTransportadora(opcao) };
+}
+
+/**
+ * Texto da tela para o transporte que entrou na nota, a partir da resposta do
+ * preview (`payload`, `transportadora`, `transporteInformado`). `escolhido`
+ * (ver transporteEscolhido) passa por cima de tudo.
+ */
+export function resumoDoTransporte(dados, escolhido = null) {
+  if (escolhido?.tipo === 'retirada') return 'Retirada pelo cliente — a nota vai sem transportador (escolhida nesta tela)';
+  if (escolhido) return `${escolhido.nome} (escolhida nesta tela, só para este pedido)`;
+  const nome = dados?.payload?.nota_fiscal?.transportador?.nome ?? '—';
+  const informado = dados?.transporteInformado;
+  switch (informado?.tipo) {
+    case 'retirada':
+      return 'Retirada pelo cliente — a nota vai sem transportador (metafield transportadora)';
+    case 'correios':
+    case 'transportadora':
+      return `${nome} (metafield transportadora: "${informado.texto}")`;
+    case 'do_cliente':
+      return dados?.transportadora
+        ? `${nome} (anexada ao cliente — metafield transportadora: "${informado.texto}")`
+        : `"${informado.texto}" pede a transportadora do cliente, mas ele não tem uma anexada — a nota não pode ser criada`;
+    case 'nao_cadastrada':
+    case 'ambigua':
+    case 'inativa':
+      return `"${informado.texto}" não resolvida no cadastro — a nota não pode ser criada`;
+    default:
+      return `${nome} ${dados?.transportadora ? '(anexada ao cliente)' : '(padrão)'}`;
+  }
+}
