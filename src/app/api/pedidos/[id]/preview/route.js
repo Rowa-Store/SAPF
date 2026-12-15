@@ -114,6 +114,9 @@ export async function GET(request, { params }) {
 
     const metodoPagamento = getMetafield("metodo_pagamento") || "Não informado";
     const volumePedido = getMetafield("volume_pedido") || "Não informado";
+    // Peso das caixas, pesadas na expedição — metafield custom.peso, tipo
+    // Weight (JSON com valor e unidade; ver pesoDaNota). Vazio = nota sem peso.
+    const pesoPedido = getMetafield("peso");
     // Texto livre ("1200,45", "1.200,45", "R$ 1200.00") — quem converte para
     // número é desconto.js; aqui o valor segue cru, como os outros metafields.
     const descontoPedido = getMetafield("desconto");
@@ -247,6 +250,7 @@ export async function GET(request, { params }) {
     // 4. Nota montada a partir do pedido.
     const { payload, alertas: alertasNota, markup, precosVarejo, acessorios, meiaNota, descontoPedido: valorDescontoPedido } = montarNotaAtacado(pedido, classificacao, {
       volumes: volumePedido,
+      peso: pesoPedido,
       metodoPagamento: metodoPagamento,
       desconto: descontoPedido,
       markup: markupFranquia,

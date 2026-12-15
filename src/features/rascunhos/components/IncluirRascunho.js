@@ -653,6 +653,12 @@ export default function IncluirRascunho({ params }) {
             metafield — se o Shopify não mandou nada, a nota vai com 1 volume e
             o alerta lá em cima avisa. */}
         <div>Quantidade de volumes: {dados.payload?.nota_fiscal?.quantidade_volumes ?? 1}</div>
+        <div>
+          Peso bruto:{' '}
+          {dados.payload?.nota_fiscal?.peso_bruto
+            ? `${Number(dados.payload.nota_fiscal.peso_bruto).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} kg`
+            : 'sem peso (metafield peso vazio)'}
+        </div>
       </div>
 
       <Modal

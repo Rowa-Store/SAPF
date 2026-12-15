@@ -10,15 +10,16 @@ import { extrairCnpj, extrairDocumento } from './classificacao.js';
 import { CAMPO_DESCONTO_TINY, comDesconto, descontoComMeiaNota, ehMeiaNota, montarDesconto } from './desconto.js';
 import { ehAcessorio, markupDoItem, markupPadrao, valorComMarkup } from './markup.js';
 import { FORMA_PIX, montarPagamento } from './pagamento.js';
-import { TRANSPORTE_PADRAO, quantidadeDeVolumes } from './transporte.js';
+import { TRANSPORTE_PADRAO, pesoDaNota, quantidadeDeVolumes } from './transporte.js';
 
 /**
  * @param {object} pedidoShopify pedido já completo (com todos os lineItems)
  * @param {"atacado"|"franquia"} classificacao
- * @param {{ volumes?: string|number, metodoPagamento?: string, desconto?: string|number, markup?: number|{ acessorio: number, vestuario: number }, transporte?: object }} [opcoes]
+ * @param {{ volumes?: string|number, peso?: string|number, metodoPagamento?: string, desconto?: string|number, markup?: number|{ acessorio: number, vestuario: number }, transporte?: object }} [opcoes]
  *   `volumes`, `metodoPagamento` e `desconto` são os metafields
  *   `volume_pedido`, `metodo_pagamento` e `desconto` do Shopify, crus — quem
- *   lê os metafields é a rota do preview. `markup` troca o markup padrão da
+ *   lê os metafields é a rota do preview. `peso` é o metafield `custom.peso`
+ *   (peso das caixas pesadas na expedição, tipo Weight), também cru; vazio = nota sem peso. `markup` troca o markup padrão da
  *   classificação — número, ou híbrido para a franquia que mistura acessório e
  *   vestuário (ver markup.js). `transporte` troca o bloco de transporte
  *   padrão (Correios) — é o da transportadora anexada ao cliente, lido pela
@@ -159,6 +160,7 @@ export function montarNotaAtacado(pedidoShopify, classificacao, opcoes = {}) {
   // Tiny assume 1 e a etiqueta sai errada, então é melhor avisar do que deixar
   // passar batido.
   const volumes = quantidadeDeVolumes(opcoes.volumes);
+  const peso = pesoDaNota(opcoes.peso);
   if (!volumes) {
     alertas.push(
       'Quantidade de volumes não veio do Shopify — a nota vai com 1 volume. Confira antes de despachar.'
@@ -257,6 +259,9 @@ export function montarNotaAtacado(pedidoShopify, classificacao, opcoes = {}) {
       // ao cliente — ver transporte.js.
       ...(opcoes.transporte ?? TRANSPORTE_PADRAO),
       quantidade_volumes: volumes ?? 1,
+      // Peso das caixas pesadas na expedição (metafield custom.peso). É o peso
+      // bruto — com embalagem. Sem valor no Shopify, a nota vai sem peso.
+      ...(peso ? { peso_bruto: peso } : {}),
       // A nota sai com o dia em que é emitida, não o dia do pedido.
       data_emissao: dataBr(),
       numero_pedido_ecommerce: String(pedidoShopify.name ?? '').replace('#', ''),
