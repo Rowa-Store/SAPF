@@ -9,7 +9,9 @@
 
 import Modal from '@/components/ui/Modal';
 import { formatarCnpj, formatarDataCurta } from '@/lib/format';
+import { useBuscaNasNfs } from '../hooks/useBuscaNasNfs';
 import { useTransportadoras } from '../hooks/useTransportadoras';
+import BuscaNasNfs from './BuscaNasNfs';
 
 const CAMPOS = [
   {
@@ -200,6 +202,7 @@ function FormularioAnexo({ anexo, atualizarAnexo, anexar, fechar }) {
 export default function CadastroTransportadoras() {
   const {
     transportadoras,
+    carregar,
     erro,
     aviso,
     setAviso,
@@ -219,6 +222,7 @@ export default function CadastroTransportadoras() {
     anexar,
     fecharAnexo,
   } = useTransportadoras();
+  const buscaNfs = useBuscaNasNfs({ aoGravar: carregar });
 
   function fecharAnexoEVoltar() {
     fecharAnexo();
@@ -231,6 +235,13 @@ export default function CadastroTransportadoras() {
       <div className="cabecalho-pagina">
         <h2>Transportadoras do B2B</h2>
         <div className="grupo-botoes">
+          <button
+            className="secundario"
+            onClick={buscaNfs.abrir}
+            title="Lê no Tiny as NFs dos clientes franqueados sem transportadora e sugere a de cada um"
+          >
+            Buscar nas NFs
+          </button>
           <button onClick={abrirNova}>Nova transportadora</button>
         </div>
       </div>
@@ -300,6 +311,17 @@ export default function CadastroTransportadoras() {
           </table>
         </div>
       )}
+
+      <Modal
+        aberto={!!buscaNfs.busca}
+        titulo="Transportadoras dos clientes, pelas NFs"
+        aoFechar={buscaNfs.fechar}
+        largura="60rem"
+      >
+        {buscaNfs.busca && (
+          <BuscaNasNfs busca={buscaNfs.busca} marcar={buscaNfs.marcar} gravar={buscaNfs.gravar} fechar={buscaNfs.fechar} />
+        )}
+      </Modal>
 
       <Modal
         aberto={!!formulario}

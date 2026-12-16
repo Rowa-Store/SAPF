@@ -260,6 +260,33 @@ export async function obterXmlNota(id, conta = null) {
   return xml?.includes('<protNFe') ? xml : null;
 }
 
+/**
+ * Notas de saída emitidas para este CNPJ, da mais recente para a mais antiga
+ * (só a primeira página do Tiny — para achar a transportadora, as últimas
+ * bastam). Cada uma: `{ id, numero, data, situacao }`. Sem nota, lista vazia:
+ * o Tiny responde "Erro" com "não retornou registros", e isso não é falha.
+ */
+export async function notasDeSaidaDoCliente(cnpj, conta = null) {
+  let retorno;
+  try {
+    retorno = await chamarTiny('notas.fiscais.pesquisa.php', { cpf_cnpj: somenteDigitos(cnpj), tipoNota: 'S' }, conta);
+  } catch (erro) {
+    if (/n[aã]o retornou registros/i.test(erro.message)) return [];
+    throw erro;
+  }
+  const chave = (data) => String(data ?? '').split('/').reverse().join('');
+  return paraArray(retorno.notas_fiscais)
+    .map((n) => n.nota_fiscal ?? n)
+    .filter((n) => !n.cpf_cnpj || somenteDigitos(n.cpf_cnpj) === somenteDigitos(cnpj))
+    .map((n) => ({
+      id: String(n.id),
+      numero: n.numero ? String(n.numero) : null,
+      data: n.data_emissao ?? null,
+      situacao: n.descricao_situacao ?? n.situacao ?? null,
+    }))
+    .sort((a, b) => chave(b.data).localeCompare(chave(a.data)));
+}
+
 /** Emissão fiscal — dá valor tributário à nota, de forma irreversível. */
 export async function emitirNota(id, conta = null) {
   return chamarTiny('nota.fiscal.emitir.php', { id: String(id) }, conta);

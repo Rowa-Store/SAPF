@@ -645,6 +645,17 @@ export async function atualizarTransportadora(id, dados) {
   return { ok: true, transportadora: data };
 }
 
+/** Transportadora do cadastro com este CNPJ, ou `transportadora: null`. */
+export async function transportadoraPorCnpj(cnpj) {
+  const db = obterCliente();
+  if (!db) return { ok: false, erro: SEM_CONFIG.erro, transportadora: null };
+  const chave = somenteDigitos(cnpj);
+  if (!chave) return { ok: true, transportadora: null };
+  const { data, error } = await db.from('transportadoras').select('*').eq('cnpj', chave).maybeSingle();
+  if (error) return { ok: false, erro: error.message, transportadora: null };
+  return { ok: true, transportadora: data ?? null };
+}
+
 /** Clientes anexados a uma transportadora, por ordem de anexo. */
 export async function listarClientesDaTransportadora(transportadoraId) {
   const db = obterCliente();

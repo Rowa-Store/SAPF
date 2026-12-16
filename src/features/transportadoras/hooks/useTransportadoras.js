@@ -177,6 +177,7 @@ export function useTransportadoras() {
 
   return {
     transportadoras,
+    carregar,
     erro,
     aviso,
     setAviso,
