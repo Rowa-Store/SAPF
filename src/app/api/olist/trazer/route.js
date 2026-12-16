@@ -9,16 +9,19 @@
 // A comparação é refeita aqui (Shopify e Tiny lidos de novo). Na Olist cada
 // SKU é um produto simples, sem pai (ver produtoTiny.js):
 //   - existe: produto.alterar — nome, preço, NCM e peso (e reativa);
-//   - não existe: produto.incluir.
+//   - não existe: produto.incluir. Se o Tiny recusar por nome já cadastrado
+//     (cadastro antigo do mesmo produto, com outro código), o antigo é
+//     excluído e renomeado (substituirPorNome.js) e o SKU é incluído de novo.
 // Os SKUs vão em lote — uma chamada para os que existem e uma para os novos;
 // o Tiny responde cada um na sua sequência, e o erro fica ligado ao SKU certo.
 //
 // Responde { resultados, produto }: `produto` é a comparação depois de
 // gravar, montada com o que foi enviado — a tela não precisa reler o Tiny.
 
-import { erroDeLimite, gravarProdutosEmLote } from '@/lib/integrations/tiny';
+import { erroDeLimite, erroDeNomeDuplicado, gravarProdutosEmLote } from '@/lib/integrations/tiny';
 import { compararProdutoPorId } from '@/lib/olist/comparacao';
 import { comoFicou, normalizarCodigo, simplesParaAlterar, simplesParaIncluir } from '@/lib/olist/produtoTiny';
+import { excluirCadastroComONome } from '@/lib/olist/substituirPorNome';
 import { erroJson } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -65,6 +68,8 @@ export async function POST(request) {
     resultados.push({ sku: l.sku, ok: true, acao: 'igual' });
   }
   const gravados = new Map();
+  // SKUs novos recusados porque o nome já é de um cadastro antigo.
+  const nomeOcupado = [];
   const envios = [
     {
       endpoint: 'produto.alterar.php',
@@ -92,8 +97,44 @@ export async function POST(request) {
     }
     envio.linhas.forEach((l, i) => {
       const r = gravacao[i];
+      if (!r.ok && envio.acao === 'incluido' && erroDeNomeDuplicado(r.erro)) {
+        nomeOcupado.push(l);
+        return;
+      }
       if (r.ok) gravados.set(normalizarCodigo(l.sku), r.id);
       resultados.push(r.ok ? { sku: l.sku, ok: true, acao: envio.acao } : { sku: l.sku, ok: false, erro: r.erro });
+    });
+  }
+
+  // Nome já cadastrado: exclui o cadastro antigo e inclui o novo de novo.
+  const manter = produto.linhas.map((l) => l.sku).filter(Boolean);
+  const reincluir = [];
+  for (const l of nomeOcupado) {
+    try {
+      reincluir.push({ linha: l, antigos: await excluirCadastroComONome(l.esperado.nome, { manter }) });
+    } catch (e) {
+      // Limite: os antigos já excluídos ficam; na nova tentativa o nome está livre.
+      if (erroDeLimite(e.message)) return respostaDeErro(e);
+      resultados.push({ sku: l.sku, ok: false, erro: `Nome já cadastrado na Olist; não deu para excluir o antigo: ${e.message}` });
+    }
+  }
+  if (reincluir.length) {
+    let gravacao;
+    try {
+      gravacao = await gravarProdutosEmLote('produto.incluir.php', reincluir.map((r) => simplesParaIncluir(r.linha)));
+    } catch (e) {
+      if (erroDeLimite(e.message)) return respostaDeErro(e);
+      gravacao = reincluir.map(() => ({ ok: false, erro: e.message }));
+    }
+    reincluir.forEach(({ linha: l, antigos }, i) => {
+      const r = gravacao[i];
+      const quais = antigos.join(', ');
+      if (r.ok) gravados.set(normalizarCodigo(l.sku), r.id);
+      resultados.push(
+        r.ok
+          ? { sku: l.sku, ok: true, acao: 'substituido', antigos }
+          : { sku: l.sku, ok: false, erro: `Cadastro antigo (${quais}) excluído, mas o Tiny recusou o novo: ${r.erro}` }
+      );
     });
   }
 

@@ -564,6 +564,17 @@ async function pesquisarProdutos(termo, conta, filtros = {}) {
   return paraArray(retorno.produtos).map((p) => p.produto ?? p);
 }
 
+/** Produtos do Tiny cujo nome casa com `nome` (a pesquisa casa por "contém":
+ *  quem chama filtra o nome exato). */
+export async function produtosPorNome(nome, conta) {
+  return pesquisarProdutos(nome, conta);
+}
+
+/** Erro do produto.incluir quando já há um produto com o mesmo nome. */
+export function erroDeNomeDuplicado(mensagem) {
+  return /duplicidade.*nome|nome.*j[aá] cadastrado/i.test(String(mensagem ?? ''));
+}
+
 /** Produtos do Tiny com este código. */
 export async function produtosPorCodigo(codigo, conta) {
   const alvo = normalizarCodigo(codigo);
