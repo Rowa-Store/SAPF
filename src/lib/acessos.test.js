@@ -143,3 +143,16 @@ test('só o B2C do gerente é somente leitura', () => {
   assert.ok(!somenteLeituraNoVarejo('varejo'));
   assert.ok(!somenteLeituraNoVarejo('admin'));
 });
+
+test('importação de produtos das franquias: financeiro e atacado, não varejo nem gerente', () => {
+  for (const papel of ['financeiro', 'atacado', 'admin']) {
+    assert.ok(podeAcessar(papel, '/pedidos/importacao-produtos'), papel);
+    assert.ok(podeAcessar(papel, '/api/importacao-produtos/extrair'), papel);
+    assert.ok(podeAcessar(papel, '/api/importacao-produtos/historico/abc'), papel);
+  }
+  for (const papel of ['varejo', 'gerente', null]) {
+    assert.ok(!podeAcessar(papel, '/pedidos/importacao-produtos'), String(papel));
+    assert.ok(!podeAcessar(papel, '/api/importacao-produtos/gerar'), String(papel));
+  }
+  assert.ok(!podeAcessar('atacado', '/pedidos'));
+});

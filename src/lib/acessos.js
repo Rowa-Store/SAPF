@@ -30,6 +30,7 @@ const REGRAS = {
     '/api/pecas',
     '/api/transportadoras', // cadastro e troca de transportadora no rascunho
     '/api/franquias', // cadastro de clientes franqueados
+    '/api/importacao-produtos', // NF-e de venda à franquia → planilha de produtos da Olist
   ],
   varejo: [
     '/varejo',
@@ -41,7 +42,17 @@ const REGRAS = {
   // Atacado vê as peças em rascunhos e, do B2B, só o cadastro de clientes
   // franqueados — com a lista de transportadoras, que alimenta a escolha no
   // formulário.
-  atacado: ['/pecas', '/api/pecas', '/pedidos/clientes', '/api/franquias', /^\/api\/transportadoras$/],
+  // Também gera as planilhas de produtos da Olist das franquias (importação
+  // de produtos), a partir das notas de venda para elas.
+  atacado: [
+    '/pecas',
+    '/api/pecas',
+    '/pedidos/clientes',
+    '/api/franquias',
+    /^\/api\/transportadoras$/,
+    '/pedidos/importacao-produtos',
+    '/api/importacao-produtos',
+  ],
   // Gerente só VÊ o B2C e a contagem de emissões: a lista, a situação da
   // nota (que a lista confere sozinha) e o DANFE — sem preview, rascunho
   // nem emissão.

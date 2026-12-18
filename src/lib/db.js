@@ -1126,3 +1126,59 @@ export async function removerAcesso(email) {
   const { error } = await db.from('acessos').delete().eq('email', email);
   return error ? { ok: false, erro: error.message } : { ok: true };
 }
+
+// ---------------------------------------------------------------------------
+// Importação de produtos para franquias (tela /pedidos/importacao-produtos).
+// Histórico OPCIONAL: sem a tabela importacoes_produtos
+// (supabase/importacoes-produtos.sql), a tela continua gerando as planilhas
+// e só deixa de guardar o histórico.
+
+const TABELA_IMPORTACOES = 'importacoes_produtos';
+const semTabela = (error) => /importacoes_produtos|does not exist|PGRST205|42P01/i.test(error?.message ?? '') || error?.code === '42P01';
+
+/** Lotes já gerados, mais recentes primeiro. */
+export async function listarImportacoesProdutos({ limite = 50, cnpj = null } = {}) {
+  const db = obterCliente();
+  if (!db) return { ok: false, erro: SEM_CONFIG.erro, lotes: [] };
+  let q = db
+    .from(TABELA_IMPORTACOES)
+    .select('id, criado_em, criado_por, franquia_cnpj, franquia_nome, notas, chaves, status, resumo, importado_em')
+    .order('criado_em', { ascending: false })
+    .limit(limite);
+  if (cnpj) q = q.eq('franquia_cnpj', somenteDigitos(cnpj));
+  const { data, error } = await q;
+  if (error) return { ok: false, erro: error.message, semTabela: semTabela(error), lotes: [] };
+  return { ok: true, lotes: data ?? [] };
+}
+
+/** Grava um lote gerado. */
+export async function registrarImportacaoProdutos(lote) {
+  const db = obterCliente();
+  if (!db) return SEM_CONFIG;
+  const { data, error } = await db
+    .from(TABELA_IMPORTACOES)
+    .insert({ ...lote, franquia_cnpj: somenteDigitos(lote.franquia_cnpj) })
+    .select('id')
+    .single();
+  return error ? { ok: false, erro: error.message, semTabela: semTabela(error) } : { ok: true, id: data.id };
+}
+
+/** Lê um lote (com o relatório e as linhas geradas). */
+export async function obterImportacaoProdutos(id) {
+  const db = obterCliente();
+  if (!db) return { ok: false, erro: SEM_CONFIG.erro };
+  const { data, error } = await db.from(TABELA_IMPORTACOES).select('*').eq('id', id).maybeSingle();
+  if (error) return { ok: false, erro: error.message, semTabela: semTabela(error) };
+  return data ? { ok: true, lote: data } : { ok: false, erro: 'Lote não encontrado.', naoEncontrado: true };
+}
+
+/** Marca o lote como importado na Olist. */
+export async function marcarImportacaoProdutosImportada(id, importado) {
+  const db = obterCliente();
+  if (!db) return SEM_CONFIG;
+  const { error } = await db
+    .from(TABELA_IMPORTACOES)
+    .update({ status: importado ? 'importado_olist' : 'gerado', importado_em: importado ? new Date().toISOString() : null })
+    .eq('id', id);
+  return error ? { ok: false, erro: error.message, semTabela: semTabela(error) } : { ok: true };
+}
