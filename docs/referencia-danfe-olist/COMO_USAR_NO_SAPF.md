@@ -42,7 +42,8 @@ Olist nem no Shopify: a saída são arquivos para baixar.
    SKUs corrigidos, NCM divergente (para o fiscal: o sistema mantém o NCM da
    nota) e o SKU do pai de cada modelo.
 7. **Gerar.** Baixe:
-   - `produtos_<FRANQUIA>_NF<números>_vestuario.xls` e/ou `_acessorios.xls`;
+   - `produtos_<FRANQUIA>_NF<números>_olist_vestuario.xls` e/ou `_olist_acessorios.xls`
+     (ex.: `produtos_JUNDIAI_NF024511-024619_olist_vestuario.xls`);
    - `inventario_<FRANQUIA>_NF<números>.xls`, quando há SKUs que já existem na
      conta (a importação de produtos não muda o estoque deles);
    - `relatorio_<FRANQUIA>_NF<números>.md`.
@@ -64,7 +65,8 @@ Olist nem no Shopify: a saída são arquivos para baixar.
 - Lógica: `src/lib/franquias-olist/`. É um porte fiel dos scripts em
   `scripts/`, que continuam sendo a especificação. O que é novo está marcado
   `[MELHORIA]` em `montarLote.js`.
-- Testes: `npm test`. Paridade com o Python:
+- Testes: `npm test`. Para conferir uma planilha já gerada (pela skill ou
+  pela tela) contra a montagem atual: `node scripts/conferir-planilha.mjs <arquivo.xls>`. Paridade com o Python:
   `PYTHON=<venv com xlrd e xlwt>/bin/python node scripts/paridade-python.mjs [xmls…]`
   (sem argumentos, usa os XMLs sintéticos de `exemplos/`).
 - Palavras de categoria: `CATEGORIAS_PADRAO` em `categoria.js`. Correções de

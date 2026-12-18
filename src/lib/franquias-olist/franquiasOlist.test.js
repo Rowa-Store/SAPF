@@ -8,7 +8,7 @@ import { chaveModelo, limparDescricao, slugSku } from './descricao.js';
 import { extrairNfeXml, fmtNf } from './extrairNfeXml.js';
 import { lerExportacaoOlist } from './lerExportacaoOlist.js';
 import { montarLote, notasDuplicadas } from './montarLote.js';
-import { COLUNAS, gerarPlanilhaOlist, matrizOlist } from './planilhaOlist.js';
+import { COLUNAS, gerarPlanilhaOlist, matrizOlist, nomeBase, nomePlanilha } from './planilhaOlist.js';
 import { relatorioMarkdown } from './relatorio.js';
 import { candidatosSku, filtrosShopify, resolverSku } from './sku.js';
 import { descontoDoMarkupPct, fmtNcm, lcp, lerMarkupOuDesconto, markupDoDesconto } from './util.js';
@@ -407,4 +407,11 @@ test('cabeçalho idêntico ao modelo_olist.xls e .xls legível', () => {
   assert.equal(ex.paiDe['7774778863427P'], r.linhas[0]['Código (SKU)']);
   assert.equal(ex.estoque['7774778863427M'], 1);
   assert.equal(ex.paiPorModelo[chaveModelo('Top Lua')], r.linhas[0]['Código (SKU)']);
+});
+
+test('nome dos arquivos igual ao da skill original', () => {
+  const base = nomeBase('Jundiaí', ['024.511', '024.619']);
+  assert.equal(base, 'produtos_JUNDIAI_NF024511-024619');
+  assert.equal(nomePlanilha(base, 'vestuario'), 'produtos_JUNDIAI_NF024511-024619_olist_vestuario.xls');
+  assert.equal(nomePlanilha(base, 'acessorios'), 'produtos_JUNDIAI_NF024511-024619_olist_acessorios.xls');
 });

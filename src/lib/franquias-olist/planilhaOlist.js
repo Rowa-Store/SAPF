@@ -47,10 +47,16 @@ export function nomeBase(franquia, numeros) {
   return `produtos_${slugArquivo(franquia)}_NF${nfs}`;
 }
 
+/** Nome da planilha de uma categoria, igual ao da skill original:
+ *  produtos_JUNDIAI_NF024511-024619_olist_vestuario.xls. */
+export function nomePlanilha(base, categoria) {
+  return `${base}_olist_${categoria}.xls`;
+}
+
 /** Arquivos do lote: { nome, categoria, rotulo, buffer, linhas }. */
 export function planilhasDoLote(resultado, base) {
   return Object.entries(resultado.porCategoria).map(([cat, { linhas }]) => ({
-    nome: `${base}_${cat}.xls`,
+    nome: nomePlanilha(base, cat),
     categoria: cat,
     rotulo: `Produtos: ${NOME_CAT[cat]}`,
     linhas: linhas.length,

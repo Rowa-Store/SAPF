@@ -39,7 +39,7 @@ export function relatorioMarkdown(r, { base, franquia = '', arquivos = [], inven
   rel.push('| Categoria | Arquivo | Linhas | Pais | Filhos/simples | Peças | Custo total |');
   rel.push('|---|---|---|---|---|---|---|');
   for (const [cat, c] of Object.entries(r.porCategoria)) {
-    const nome = arquivos.find((a) => a.categoria === cat)?.nome ?? `${base}_${cat}.xls`;
+    const nome = arquivos.find((a) => a.categoria === cat)?.nome ?? `${base}_olist_${cat}.xls`;
     rel.push(`| ${NOME_CAT[cat]} | \`${nome}\` | ${c.linhas.length} | ${c.pais} | ${c.filhos} | ${g(c.pecas)} | R$ ${brl(c.custo)} |`);
   }
   const cats = Object.keys(r.porCategoria);
