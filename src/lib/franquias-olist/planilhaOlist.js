@@ -30,21 +30,37 @@ export function gerarPlanilhaOlist(linhas) {
   return xlsDaMatriz(matrizOlist(linhas));
 }
 
-/** "Rowex Fitness Ltda" → "ROWEX_FITNESS_LTDA". */
-export function slugArquivo(nome) {
+/** "Rowex Fitness Ltda" → "ROWEX_FITNESS_LTDA" (no máximo `max` caracteres). */
+export function slugArquivo(nome, max = 40) {
   return (
     semAcento(nome)
       .toUpperCase()
       .replace(/[^A-Z0-9]+/g, '_')
       .replace(/^_+|_+$/g, '')
-      .slice(0, 40) || 'FRANQUIA'
+      .slice(0, max)
+      .replace(/_+$/, '') || 'FRANQUIA'
   );
 }
 
-/** Base dos nomes: produtos_<FRANQUIA>_NF<numeros>. */
+// O nome mais longo que sai de uma base é o da planilha de acessórios
+// (base + "_olist_acessorios.xls", 21 caracteres); o do inventário e o do
+// relatório são menores. Com a base em até 78, todo arquivo fica abaixo de
+// 100 caracteres, mesmo num lote com dezenas de notas.
+export const MAX_BASE = 78;
+const MAX_SLUG = 25;
+
+/**
+ * Base dos nomes: produtos_<FRANQUIA>_NF<numeros>. Quando a lista de notas
+ * não cabe, vira a faixa e a quantidade: NF<menor>-<maior>_<n>NFs.
+ */
 export function nomeBase(franquia, numeros) {
-  const nfs = numeros.map((n) => String(n).replace(/\D/g, '')).join('-');
-  return `produtos_${slugArquivo(franquia)}_NF${nfs}`;
+  const nfs = numeros.map((n) => String(n).replace(/\D/g, '')).filter(Boolean);
+  const inicio = `produtos_${slugArquivo(franquia, MAX_SLUG)}_NF`;
+  const lista = nfs.join('-');
+  if (inicio.length + lista.length <= MAX_BASE) return `${inicio}${lista}`;
+  const ordenadas = [...nfs].sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
+  const faixa = `${ordenadas[0]}-${ordenadas[ordenadas.length - 1]}_${nfs.length}NFs`;
+  return `${inicio}${faixa}`.slice(0, MAX_BASE);
 }
 
 /** Nome da planilha de uma categoria, igual ao da skill original:

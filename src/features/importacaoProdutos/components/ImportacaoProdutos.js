@@ -42,6 +42,25 @@ async function chamar(url, opcoes) {
 const postJson = (url, corpo) =>
   chamar(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
 
+/** relatorio_<franquia>_<notas>.md, abaixo de 100 caracteres (lote com muitas
+ *  notas vira a faixa e a quantidade, como no nomeBase do servidor). */
+function nomeRelatorio(lote) {
+  const nome = String(lote.franquia_nome ?? lote.franquia_cnpj ?? 'FRANQUIA')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 25);
+  const nfs = (lote.notas ?? []).map((n) => String(n).replace(/\D/g, ''));
+  let sufixo = `NF${nfs.join('-')}`;
+  if (`relatorio_${nome}_${sufixo}.md`.length >= 100) {
+    const ord = [...nfs].sort((a, b) => Number(a) - Number(b));
+    sufixo = `NF${ord[0]}-${ord[ord.length - 1]}_${nfs.length}NFs`;
+  }
+  return `relatorio_${nome}_${sufixo}.md`;
+}
+
 class Parada extends Error {
   constructor(titulo, itens) {
     super(titulo);
@@ -298,7 +317,7 @@ export default function ImportacaoProdutos() {
     try {
       const { lote } = await chamar(`/api/importacao-produtos/historico/${id}`);
       baixar({
-        nome: `relatorio_${lote.franquia_nome ?? lote.franquia_cnpj}_${(lote.notas ?? []).join('-')}.md`,
+        nome: nomeRelatorio(lote),
         tipo: 'text/markdown',
         base64: btoa(unescape(encodeURIComponent(lote.relatorio_md ?? ''))),
       });

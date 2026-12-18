@@ -415,3 +415,16 @@ test('nome dos arquivos igual ao da skill original', () => {
   assert.equal(nomePlanilha(base, 'vestuario'), 'produtos_JUNDIAI_NF024511-024619_olist_vestuario.xls');
   assert.equal(nomePlanilha(base, 'acessorios'), 'produtos_JUNDIAI_NF024511-024619_olist_acessorios.xls');
 });
+
+test('nome dos arquivos fica abaixo de 100 caracteres mesmo com muitas notas', () => {
+  const numeros = Array.from({ length: 40 }, (_, i) => `0${29000 + i * 7}`.replace(/^(\d{3})/, '$1.'));
+  const base = nomeBase('Franquia Com Um Nome Muito Comprido De Verdade Ltda', numeros);
+  assert.equal(base, 'produtos_FRANQUIA_COM_UM_NOME_MUIT_NF029000-029273_40NFs');
+  const nomes = [
+    nomePlanilha(base, 'acessorios'),
+    nomePlanilha(base, 'vestuario'),
+    `${base.replace(/^produtos_/, 'inventario_')}.xls`,
+    `relatorio_${base.replace(/^produtos_/, '')}.md`,
+  ];
+  for (const n of nomes) assert.ok(n.length < 100, `${n} (${n.length})`);
+});
