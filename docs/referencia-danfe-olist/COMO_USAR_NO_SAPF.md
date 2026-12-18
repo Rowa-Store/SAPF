@@ -9,8 +9,17 @@ Olist nem no Shopify: a saída são arquivos para baixar.
 
 ## Passo a passo
 
-1. **Notas.** Envie os XMLs das NF-e (de preferência) ou os PDFs das DANFEs,
-   todos da mesma franquia. O sistema confere se a soma dos itens bate com o
+1. **Notas.** Duas formas:
+   - **Pelo cliente** (padrão): escolha a franquia no cadastro de *Clientes
+     franqueados* (a tela mostra razão social, IE, endereço, contato, markups
+     e transportadora) ou digite o CNPJ, e opcionalmente o período. O SAP
+     lista as notas de saída que a matriz já emitiu para ele no Tiny e baixa
+     o XML das marcadas. Vêm marcadas as autorizadas que ainda não entraram
+     em lote marcado como importado na Olist; cancelada/rejeitada não entra.
+   - **Enviar arquivos**: os XMLs das NF-e (de preferência) ou os PDFs das
+     DANFEs, todos da mesma franquia.
+
+   Nos dois casos: O sistema confere se a soma dos itens bate com o
    total dos produtos (se não bater, falta item: envie o XML), identifica a
    franquia pelo CNPJ do destinatário (cadastro em *Clientes franqueados*) e
    avisa sobre CFOP diferente de 5102/6102, pagamento "90 – sem pagamento"

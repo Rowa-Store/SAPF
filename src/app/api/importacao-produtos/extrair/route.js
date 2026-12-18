@@ -2,7 +2,9 @@
 // ou PDF da DANFE, vários de uma vez, multipart "arquivos") e devolve os
 // itens de cada uma, a validação do lote (soma, destinatário, CFOP, tPag) com
 // a franquia achada pelo CNPJ no cadastro, e a prévia das categorias.
-// Só lê: nada é gravado.
+// Também aceita JSON { notas, falhas }: as notas já lidas do Tiny por
+// /notas-cliente (importação pelo CNPJ do cliente), que só passam pela
+// validação. Só lê: nada é gravado.
 
 import { listarFranquias, listarImportacoesProdutos } from '@/lib/db';
 import { extrairNfePdf } from '@/lib/franquias-olist/extrairNfePdf';
@@ -15,6 +17,14 @@ export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 export async function POST(request) {
+  if ((request.headers.get('content-type') ?? '').includes('application/json')) {
+    const corpo = await request.json().catch(() => null);
+    const notas = Array.isArray(corpo?.notas) ? corpo.notas.filter((n) => n && Array.isArray(n.itens)) : [];
+    const falhas = Array.isArray(corpo?.falhas) ? corpo.falhas.map(String) : [];
+    if (!notas.length) return erroJson(`Nenhuma nota foi lida. ${falhas.join(' ')}`, 422);
+    return validarLote(notas, falhas);
+  }
+
   const form = await request.formData().catch(() => null);
   const arquivos = form ? form.getAll('arquivos').filter((a) => typeof a === 'object' && a.size) : [];
   if (!arquivos.length) return erroJson('Envie ao menos um XML ou PDF de nota.', 400);
@@ -32,7 +42,10 @@ export async function POST(request) {
     }
   }
   if (!notas.length) return erroJson(`Nenhuma nota foi lida. ${falhas.join(' ')}`, 422);
+  return validarLote(notas, falhas);
+}
 
+async function validarLote(notas, falhas) {
   const { franquias } = await listarFranquias();
   const validacao = validarNotas(notas, franquias);
   for (const f of falhas) validacao.bloqueios.push(`Não deu para ler ${f}`);

@@ -260,6 +260,48 @@ export async function obterXmlNota(id, conta = null) {
   return xml?.includes('<protNFe') ? xml : null;
 }
 
+/**
+ * Notas de SAÍDA para um CPF/CNPJ (notas.fiscais.pesquisa.php), todas as páginas.
+ * `dataInicial`/`dataFinal` em "dd/mm/aaaa", opcionais. Sem nota, volta
+ * lista vazia (o Tiny responde "Erro" com "não retornou registros"). No
+ * limite de chamadas por minuto, espera um minuto e tenta a página de novo.
+ * Devolve os itens crus de `notas_fiscais`; quem normaliza é notasTiny.js.
+ * https://tiny.com.br/api-docs/api2-notas-fiscais-pesquisar
+ */
+export async function pesquisarNotasPorCnpj(cnpj, { dataInicial = '', dataFinal = '', conta = null, maxPaginas = 50 } = {}) {
+  const params = { tipoNota: 'S', cpf_cnpj: somenteDigitos(cnpj) };
+  if (dataInicial) params.dataInicial = dataInicial;
+  if (dataFinal) params.dataFinal = dataFinal;
+
+  const notas = [];
+  for (let pagina = 1; pagina <= maxPaginas; pagina++) {
+    let retorno;
+    try {
+      retorno = await chamarTiny('notas.fiscais.pesquisa.php', { ...params, pagina: String(pagina) }, conta);
+    } catch (erro) {
+      if (/não retornou registros|nao retornou registros/i.test(erro.message)) break;
+      if (!erroDeLimite(erro.message)) throw erro;
+      await new Promise((resolver) => setTimeout(resolver, 60_000));
+      retorno = await chamarTiny('notas.fiscais.pesquisa.php', { ...params, pagina: String(pagina) }, conta);
+    }
+    notas.push(...paraArray(retorno.notas_fiscais));
+    const total = Number(retorno.numero_paginas) || 1;
+    if (pagina >= total) break;
+  }
+  return notas;
+}
+
+/** obterXmlNota que, no limite de chamadas por minuto, espera e tenta de novo. */
+export async function obterXmlNotaEsperandoLimite(id, conta = null) {
+  try {
+    return await obterXmlNota(id, conta);
+  } catch (erro) {
+    if (!erroDeLimite(erro.message)) throw erro;
+    await new Promise((resolver) => setTimeout(resolver, 60_000));
+    return obterXmlNota(id, conta);
+  }
+}
+
 /** Emissão fiscal — dá valor tributário à nota, de forma irreversível. */
 export async function emitirNota(id, conta = null) {
   return chamarTiny('nota.fiscal.emitir.php', { id: String(id) }, conta);

@@ -3,7 +3,9 @@
 // categoria: vestuário e acessórios), mais a de inventário e o relatório.
 //
 // Passo a passo na mesma tela; cada passo só abre quando o anterior está ok:
-//   1. notas (XML de preferência; PDF da DANFE também) → extrai e confere;
+//   1. notas: pelo cliente (escolhido no cadastro de franqueados ou por CNPJ,
+//      as notas que a matriz já emitiu para ele são lidas do Tiny) ou por
+//      arquivos (XML de preferência; PDF da DANFE também) → extrai e confere;
 //   2. categorias dos modelos (vestuário x acessórios);
 //   3. markup de cada categoria em cada nota, CONFIRMADO pela pessoa (é ele
 //      que pega erro de faturamento: nunca é deduzido do valor da nota);
@@ -20,6 +22,7 @@ import { CATS, NOME_CAT } from '@/lib/franquias-olist/categoria';
 import { existentesDeLinhas, juntarExistentes } from '@/lib/franquias-olist/existentes';
 import { brl, descontoDoMarkupPct, digitos, fmtNcm, lerMarkupOuDesconto } from '@/lib/franquias-olist/util';
 import { previaCategorias, validarNotas } from '@/lib/franquias-olist/validacao';
+import { ClienteTiny } from './ClienteTiny';
 
 const MARKUP_ACESSORIO_PADRAO = 2.0;
 const MARKUP_VESTUARIO_PADRAO = 2.2;
@@ -103,6 +106,7 @@ function Tabela({ cabecalho, linhas, numericas = [] }) {
 
 export default function ImportacaoProdutos() {
   // 1. notas
+  const [origem, setOrigem] = useState('cliente'); // 'cliente' (Tiny) | 'arquivos'
   const [arquivos, setArquivos] = useState([]);
   const [lendo, setLendo] = useState(false);
   const [erro, setErro] = useState(null);
@@ -249,19 +253,36 @@ export default function ImportacaoProdutos() {
     try {
       const form = new FormData();
       arquivos.forEach((a) => form.append('arquivos', a));
-      const r = await chamar('/api/importacao-produtos/extrair', { method: 'POST', body: form });
-      setExtraido(r);
-      const f = r.validacao.franquia;
-      const nome = f?.apelido || f?.razao_social || r.validacao.destinatario?.nome || '';
-      setNomeFranquia(nome);
-      setGtin(/rowex/i.test(`${f?.apelido ?? ''} ${f?.razao_social ?? ''} ${r.validacao.destinatario?.nome ?? ''}`) || !!f?.preencher_gtin);
-      const mv = f?.markup || MARKUP_VESTUARIO_PADRAO;
-      const ma = f?.markup_acessorios || MARKUP_ACESSORIO_PADRAO;
-      const iniciais = {};
-      for (const n of r.notas) iniciais[n.numero] = { vestuario: brl(mv, 2), acessorios: brl(ma, 2) };
-      setMarkups(iniciais);
+      aplicarExtracao(await chamar('/api/importacao-produtos/extrair', { method: 'POST', body: form }));
     } catch (e2) {
       setErro(e2.message);
+    } finally {
+      setLendo(false);
+    }
+  }
+
+  /** Resposta de /extrair (por arquivos ou pelas notas do Tiny) → passo 1. */
+  function aplicarExtracao(r) {
+    setExtraido(r);
+    const f = r.validacao.franquia;
+    const nome = f?.apelido || f?.razao_social || r.validacao.destinatario?.nome || '';
+    setNomeFranquia(nome);
+    setGtin(/rowex/i.test(`${f?.apelido ?? ''} ${f?.razao_social ?? ''} ${r.validacao.destinatario?.nome ?? ''}`) || !!f?.preencher_gtin);
+    const mv = f?.markup || MARKUP_VESTUARIO_PADRAO;
+    const ma = f?.markup_acessorios || MARKUP_ACESSORIO_PADRAO;
+    const iniciais = {};
+    for (const n of r.notas) iniciais[n.numero] = { vestuario: brl(mv, 2), acessorios: brl(ma, 2) };
+    setMarkups(iniciais);
+  }
+
+  /** Notas já lidas do Tiny (ClienteTiny) → mesma validação dos arquivos. */
+  async function lerNotasDoTiny({ notas: lidas, falhas }) {
+    recomecar();
+    setLendo(true);
+    try {
+      aplicarExtracao(await postJson('/api/importacao-produtos/extrair', { notas: lidas, falhas }));
+    } catch (e) {
+      setErro(e.message);
     } finally {
       setLendo(false);
     }
@@ -375,6 +396,17 @@ export default function ImportacaoProdutos() {
 
       {/* 1 ---------------------------------------------------------------- */}
       <Passo n={1} titulo="Notas da franquia" ok={passo1Ok}>
+        <div className="grupo-botoes" style={{ marginBottom: '0.75rem' }}>
+          <button type="button" className={origem === 'cliente' ? undefined : 'secundario'} onClick={() => setOrigem('cliente')}>
+            Pelo cliente (notas no Tiny)
+          </button>
+          <button type="button" className={origem === 'arquivos' ? undefined : 'secundario'} onClick={() => setOrigem('arquivos')}>
+            Enviar arquivos
+          </button>
+        </div>
+        {origem === 'cliente' ? (
+          <ClienteTiny ocupado={lendo} onLidas={lerNotasDoTiny} onRecomecar={extraido ? recomecar : null} />
+        ) : (
         <form onSubmit={lerNotas}>
           <div className="campos">
             <div className="campo-largo">
@@ -405,6 +437,7 @@ export default function ImportacaoProdutos() {
             )}
           </div>
         </form>
+        )}
 
         {extraido && (
           <>
