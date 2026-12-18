@@ -1,19 +1,14 @@
-// Passo 1 da importação de produtos, pelo cliente: escolhe a franquia no
-// cadastro de clientes franqueados (/api/franquias, com os dados de cada uma)
-// ou digita um CNPJ, lista as notas que a matriz já emitiu para ele no Tiny e
-// lê as marcadas. Por padrão vêm marcadas todas as autorizadas que ainda não
-// entraram em lote marcado como importado na Olist.
-//
-// O XML de cada nota é baixado em blocos (o Tiny limita as chamadas por
-// minuto); as notas lidas vão para onLidas({ notas, falhas }), que segue pela
-// mesma validação dos arquivos enviados.
+// Escolha do cliente na importação de produtos: a franquia vem do cadastro
+// de clientes franqueados (/api/franquias, com os dados de cada uma) ou de um
+// CNPJ digitado; as notas que a matriz já emitiu para ele no Tiny são
+// buscadas sozinhas. Vêm marcadas as autorizadas que ainda não entraram em
+// lote marcado como importado na Olist. A tela recebe a escolha por
+// onSelecao({ cnpj, franquia, notas }) e baixa os XMLs na hora de gerar.
 
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
 import { brl, digitos } from '@/lib/franquias-olist/util';
-
-const BLOCO = 10;
 
 const dataBr = (iso) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR') : '—');
 const fmtCnpj = (c) => {
@@ -67,7 +62,7 @@ function DadosDaFranquia({ f }) {
   );
 }
 
-export function ClienteTiny({ ocupado, onLidas, onRecomecar }) {
+export function ClienteTiny({ ocupado, onSelecao }) {
   const [franquias, setFranquias] = useState(null);
   const [erroCadastro, setErroCadastro] = useState(null);
   const [cnpj, setCnpj] = useState('');
@@ -75,8 +70,6 @@ export function ClienteTiny({ ocupado, onLidas, onRecomecar }) {
   const [ate, setAte] = useState('');
   const [busca, setBusca] = useState({ estado: 'parado', notas: [], erro: null, historicoDisponivel: true });
   const [marcadas, setMarcadas] = useState([]);
-  const [leitura, setLeitura] = useState(null); // { feitas, total } enquanto baixa
-  const [erro, setErro] = useState(null);
 
   useEffect(() => {
     chamar('/api/franquias')
@@ -98,134 +91,106 @@ export function ClienteTiny({ ocupado, onLidas, onRecomecar }) {
   const franquia = useMemo(() => (franquias ?? []).find((f) => digitos(f.cnpj) === alvo) ?? null, [franquias, alvo]);
   const cnpjOk = alvo.length === 14 || alvo.length === 11;
 
-  // Outro cliente ou outro período: a lista anterior não vale mais.
+  // Cliente ou período mudou: busca as notas de novo (com uma pequena espera,
+  // para não buscar a cada dígito).
   useEffect(() => {
-    setBusca({ estado: 'parado', notas: [], erro: null, historicoDisponivel: true });
     setMarcadas([]);
-  }, [alvo, desde, ate]);
-
-  async function buscarNotas(e) {
-    e?.preventDefault();
-    if (!cnpjOk) return;
-    setErro(null);
-    setBusca((b) => ({ ...b, estado: 'buscando', erro: null }));
-    try {
-      const q = new URLSearchParams({ cnpj: alvo });
-      if (desde) q.set('desde', desde);
-      if (ate) q.set('ate', ate);
-      const r = await chamar(`/api/importacao-produtos/notas-cliente?${q}`);
-      setBusca({ estado: 'fim', notas: r.notas, erro: null, historicoDisponivel: r.historicoDisponivel });
-      setMarcadas(r.selecionadas);
-    } catch (e2) {
-      setBusca({ estado: 'erro', notas: [], erro: e2.message, historicoDisponivel: true });
+    if (!cnpjOk) {
+      setBusca({ estado: 'parado', notas: [], erro: null, historicoDisponivel: true });
+      return undefined;
     }
-  }
-
-  async function lerMarcadas() {
-    const escolhidas = busca.notas.filter((n) => marcadas.includes(n.id));
-    if (!escolhidas.length) return;
-    setErro(null);
-    setLeitura({ feitas: 0, total: escolhidas.length });
-    const notas = [];
-    const falhas = [];
-    try {
-      for (let i = 0; i < escolhidas.length; i += BLOCO) {
-        const bloco = escolhidas.slice(i, i + BLOCO);
-        const r = await chamar('/api/importacao-produtos/notas-cliente', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids: bloco.map((n) => n.id), numeros: Object.fromEntries(bloco.map((n) => [n.id, n.numero])) }),
-        });
-        notas.push(...r.notas);
-        falhas.push(...r.falhas);
-        setLeitura({ feitas: Math.min(i + BLOCO, escolhidas.length), total: escolhidas.length });
+    let cancelado = false;
+    setBusca({ estado: 'buscando', notas: [], erro: null, historicoDisponivel: true });
+    const t = setTimeout(async () => {
+      try {
+        const q = new URLSearchParams({ cnpj: alvo });
+        if (desde) q.set('desde', desde);
+        if (ate) q.set('ate', ate);
+        const r = await chamar(`/api/importacao-produtos/notas-cliente?${q}`);
+        if (cancelado) return;
+        setBusca({ estado: 'fim', notas: r.notas, erro: null, historicoDisponivel: r.historicoDisponivel });
+        setMarcadas(r.selecionadas);
+      } catch (e) {
+        if (!cancelado) setBusca({ estado: 'erro', notas: [], erro: e.message, historicoDisponivel: true });
       }
-    } catch (e) {
-      setErro(`Parou depois de ${notas.length} de ${escolhidas.length} notas: ${e.message}`);
-      setLeitura(null);
-      return;
-    }
-    setLeitura(null);
-    await onLidas({ notas, falhas });
-  }
+    }, 400);
+    return () => {
+      cancelado = true;
+      clearTimeout(t);
+    };
+  }, [alvo, cnpjOk, desde, ate]);
+
+  const escolhidas = useMemo(() => busca.notas.filter((n) => marcadas.includes(n.id)), [busca.notas, marcadas]);
+  useEffect(() => {
+    onSelecao({ cnpj: cnpjOk ? alvo : '', franquia, notas: escolhidas, buscando: busca.estado === 'buscando' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alvo, cnpjOk, franquia, escolhidas, busca.estado]);
 
   const alternar = (id) => setMarcadas((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
   const autorizadas = busca.notas.filter((n) => n.autorizada);
-  const totalMarcado = busca.notas.filter((n) => marcadas.includes(n.id)).reduce((s, n) => s + n.valor, 0);
-  const trabalhando = ocupado || !!leitura || busca.estado === 'buscando';
+  const totalMarcado = escolhidas.reduce((s, n) => s + n.valor, 0);
 
   return (
     <>
       {erroCadastro && <p className="fraco">Não deu para carregar o cadastro de franqueados ({erroCadastro}): digite o CNPJ.</p>}
-      <form onSubmit={buscarNotas}>
-        <div className="campos">
-          <div className="campo-largo">
-            <label htmlFor="cliente-franquia">Cliente franqueado</label>
-            <select id="cliente-franquia" value={franquia ? franquia.cnpj : ''} onChange={(e) => setCnpj(e.target.value)} disabled={trabalhando}>
-              <option value="">{franquias === null ? 'Carregando…' : 'Escolha no cadastro…'}</option>
-              {ordenadas.map((f) => (
-                <option key={f.cnpj} value={f.cnpj}>
-                  {nomeDe(f)} — {fmtCnpj(f.cnpj)}
-                  {f.cidade ? ` — ${f.cidade}/${f.uf ?? ''}` : ''}
-                  {f.ativo === false ? ' (inativo)' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="cliente-cnpj">ou o CNPJ</label>
-            <input id="cliente-cnpj" value={cnpj} onChange={(e) => setCnpj(e.target.value)} placeholder="00.000.000/0000-00" disabled={trabalhando} />
-          </div>
-          <div>
-            <label htmlFor="notas-desde">Emitidas de (opcional)</label>
-            <input id="notas-desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} disabled={trabalhando} />
-          </div>
-          <div>
-            <label htmlFor="notas-ate">até (opcional)</label>
-            <input id="notas-ate" type="date" value={ate} onChange={(e) => setAte(e.target.value)} disabled={trabalhando} />
-          </div>
+      <div className="campos">
+        <div className="campo-largo">
+          <label htmlFor="cliente-franquia">Cliente franqueado</label>
+          <select id="cliente-franquia" value={franquia ? franquia.cnpj : ''} onChange={(e) => setCnpj(e.target.value)} disabled={ocupado}>
+            <option value="">{franquias === null ? 'Carregando…' : 'Escolha no cadastro…'}</option>
+            {ordenadas.map((f) => (
+              <option key={f.cnpj} value={f.cnpj}>
+                {nomeDe(f)} — {fmtCnpj(f.cnpj)}
+                {f.cidade ? ` — ${f.cidade}/${f.uf ?? ''}` : ''}
+                {f.ativo === false ? ' (inativo)' : ''}
+              </option>
+            ))}
+          </select>
         </div>
-        {franquia && <DadosDaFranquia f={franquia} />}
-        {cnpjOk && !franquia && franquias !== null && (
-          <p className="fraco">
-            CNPJ fora do cadastro de franqueados — dá para buscar as notas, mas o markup vem no padrão.{' '}
-            <a href="/pedidos/clientes">Cadastrar</a>
-          </p>
-        )}
-        <div className="grupo-botoes" style={{ marginTop: '0.75rem' }}>
-          <button type="submit" disabled={!cnpjOk || trabalhando}>
-            {busca.estado === 'buscando' ? 'Buscando no Tiny…' : 'Buscar notas emitidas'}
-          </button>
-          {onRecomecar && (
-            <button type="button" className="secundario" onClick={onRecomecar} disabled={trabalhando}>
-              Recomeçar
-            </button>
-          )}
+        <div>
+          <label htmlFor="cliente-cnpj">ou o CNPJ</label>
+          <input id="cliente-cnpj" value={cnpj} onChange={(e) => setCnpj(e.target.value)} placeholder="00.000.000/0000-00" disabled={ocupado} />
         </div>
-      </form>
-
-      {(erro || busca.erro) && (
-        <div className="aviso">
-          <strong>Erro</strong> {erro || busca.erro}
+        <div>
+          <label htmlFor="notas-desde">Notas emitidas de (opcional)</label>
+          <input id="notas-desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} disabled={ocupado} />
         </div>
+        <div>
+          <label htmlFor="notas-ate">até (opcional)</label>
+          <input id="notas-ate" type="date" value={ate} onChange={(e) => setAte(e.target.value)} disabled={ocupado} />
+        </div>
+      </div>
+      {franquia && <DadosDaFranquia f={franquia} />}
+      {cnpjOk && !franquia && franquias !== null && (
+        <p className="fraco">
+          CNPJ fora do cadastro de franqueados — dá para gerar, mas o markup vem no padrão. <a href="/pedidos/clientes">Cadastrar</a>
+        </p>
       )}
 
+      {busca.estado === 'buscando' && <p className="fraco">Buscando as notas no Tiny…</p>}
+      {busca.erro && (
+        <div className="aviso">
+          <strong>Erro</strong> {busca.erro}
+        </div>
+      )}
       {busca.estado === 'fim' && !busca.notas.length && (
         <p className="fraco">Nenhuma nota de saída para este CNPJ no Tiny{desde || ate ? ' no período' : ''}.</p>
       )}
 
       {busca.notas.length > 0 && (
-        <>
+        <details style={{ marginTop: '0.75rem' }}>
+          <summary>
+            {escolhidas.length} de {busca.notas.length} {busca.notas.length === 1 ? 'nota' : 'notas'} no lote (R$ {brl(totalMarcado)}) — mudar
+          </summary>
           <p className="fraco" style={{ marginBottom: '0.25rem' }}>
-            {busca.notas.length} {busca.notas.length === 1 ? 'nota' : 'notas'} no Tiny, {autorizadas.length} autorizadas. Vêm marcadas as
-            autorizadas que ainda não entraram em lote importado na Olist (senão o estoque entra em dobro).
+            Vêm marcadas as autorizadas que ainda não entraram em lote importado na Olist (senão o estoque entra em dobro).
             {!busca.historicoDisponivel && ' Histórico de lotes indisponível: confira à mão o que já foi importado.'}
           </p>
           <div className="grupo-botoes" style={{ marginBottom: '0.5rem' }}>
-            <button type="button" className="link" onClick={() => setMarcadas(autorizadas.map((n) => n.id))} disabled={trabalhando}>
+            <button type="button" className="link" onClick={() => setMarcadas(autorizadas.map((n) => n.id))} disabled={ocupado}>
               marcar todas as autorizadas
             </button>
-            <button type="button" className="link" onClick={() => setMarcadas([])} disabled={trabalhando}>
+            <button type="button" className="link" onClick={() => setMarcadas([])} disabled={ocupado}>
               desmarcar todas
             </button>
           </div>
@@ -250,7 +215,7 @@ export function ClienteTiny({ ocupado, onLidas, onRecomecar }) {
                         style={{ width: 'auto' }}
                         aria-label={`Incluir NF ${n.numero}`}
                         checked={marcadas.includes(n.id)}
-                        disabled={!n.autorizada || trabalhando}
+                        disabled={!n.autorizada || ocupado}
                         onChange={() => alternar(n.id)}
                       />
                     </td>
@@ -273,16 +238,7 @@ export function ClienteTiny({ ocupado, onLidas, onRecomecar }) {
               </tbody>
             </table>
           </div>
-          <div className="grupo-botoes" style={{ marginTop: '0.75rem' }}>
-            <button type="button" onClick={lerMarcadas} disabled={!marcadas.length || trabalhando}>
-              {leitura
-                ? `Baixando XML ${leitura.feitas}/${leitura.total}…`
-                : ocupado
-                  ? 'Conferindo…'
-                  : `Ler ${marcadas.length} ${marcadas.length === 1 ? 'nota' : 'notas'} (R$ ${brl(totalMarcado)})`}
-            </button>
-          </div>
-        </>
+        </details>
       )}
     </>
   );

@@ -7,55 +7,32 @@ Transforma as notas de venda da Rowa para uma franquia nas planilhas que a
 Olist **da franquia** importa como atualização de produtos. Não grava nada na
 Olist nem no Shopify: a saída são arquivos para baixar.
 
-## Passo a passo
+## Como usar (tudo de uma vez)
 
-1. **Notas.** Duas formas:
-   - **Pelo cliente** (padrão): escolha a franquia no cadastro de *Clientes
-     franqueados* (a tela mostra razão social, IE, endereço, contato, markups
-     e transportadora) ou digite o CNPJ, e opcionalmente o período. O SAP
-     lista as notas de saída que a matriz já emitiu para ele no Tiny e baixa
-     o XML das marcadas. Vêm marcadas as autorizadas que ainda não entraram
-     em lote marcado como importado na Olist; cancelada/rejeitada não entra.
-   - **Enviar arquivos**: os XMLs das NF-e (de preferência) ou os PDFs das
-     DANFEs, todos da mesma franquia.
-
-   Nos dois casos: O sistema confere se a soma dos itens bate com o
-   total dos produtos (se não bater, falta item: envie o XML), identifica a
-   franquia pelo CNPJ do destinatário (cadastro em *Clientes franqueados*) e
-   avisa sobre CFOP diferente de 5102/6102, pagamento "90 – sem pagamento"
-   (bonificação?) e nota que já entrou em outro lote. Dá para tirar uma nota
-   do lote. Marque "Preencher GTIN" só para a Rowex.
-2. **Categorias.** Cada modelo vai inteiro para vestuário ou acessórios, pelo
-   nome (não pelo NCM). Confira os modelos que caíram pelo NCM ou pelo padrão
-   e troque a categoria se precisar. Cada categoria sai numa planilha.
-3. **Markup.** Confirme o markup de cada categoria em **cada nota** (aceita
-   2,2 ou 54,54%). É ele que confere o faturamento: nunca é deduzido do valor
-   da nota. Sem o "Confirmo" de todas as notas, nada segue.
-4. **O que a conta já tem.** Se a conta Olist da franquia já tem produtos,
-   envie a **exportação de produtos** dela (de hoje). Sem isso dá pai
-   duplicado ou "Variações iguais para o mesmo pai". Sem a exportação, dá para
-   usar os lotes anteriores já marcados como importados (mas aí sem o estoque
-   atual).
-5. **Shopify.** Consulta preço e código de barras. O Shopify também decide a
-   forma certa do SKU (com ou sem espaço). Se falhar, dá para seguir com o
-   preço calculado pelo markup, e tudo vai para revisão.
-6. **Revisão.** Precisa de decisão antes de gerar:
-   - **preços que não bateram com o markup** (mostra o markup e o desconto
-     reais): corrija o markup da nota no passo 3, tire a nota ou confirme;
-   - **notas que parecem a mesma venda**: tire uma ou confirme que são vendas
-     diferentes (senão o estoque entra em dobro);
-   - **pai com duas variações iguais**: bloqueia; ajuste a descrição.
-   Também mostra: SKUs que a conta já tem com outro espaço (botão "Usar o SKU
-   da conta"), brindes que distorcem o custo médio (dá para tirar do custo),
-   SKUs sem preço no Shopify e de onde veio o preço, produto em liquidação,
-   SKUs corrigidos, NCM divergente (para o fiscal: o sistema mantém o NCM da
-   nota) e o SKU do pai de cada modelo.
-7. **Gerar.** Baixe:
-   - `produtos_<FRANQUIA>_NF<números>_olist_vestuario.xls` e/ou `_olist_acessorios.xls`
-     (ex.: `produtos_JUNDIAI_NF024511-024619_olist_vestuario.xls`);
-   - `inventario_<FRANQUIA>_NF<números>.xls`, quando há SKUs que já existem na
-     conta (a importação de produtos não muda o estoque deles);
+1. **Notas.** *Pelo cliente* (padrão): escolha a franquia no cadastro de
+   *Clientes franqueados* (a tela mostra razão social, IE, endereço,
+   contato, markups e transportadora) ou digite o CNPJ, e se quiser o
+   período. As notas de saída que a matriz já emitiu para ele no Tiny vêm
+   sozinhas; ficam marcadas as autorizadas que ainda não entraram em lote
+   importado na Olist (dá para mudar em "mudar"). Ou *Enviar arquivos*: XMLs
+   (de preferência) ou PDFs das DANFEs, todos da mesma franquia.
+2. **Opcional:** markup de vestuário e de acessórios (em branco = o do
+   cadastro, ou 2,2 / 2,0; aceita 2,2 ou 54,54%), nome nos arquivos, a
+   **exportação de produtos** da conta Olist da franquia (de hoje) e o GTIN
+   (marcado sozinho para a Rowex).
+3. **Gerar planilhas.** Lê as notas, consulta o Shopify, monta, gera e baixa:
+   - `produtos_<FRANQUIA>_NF<números>_olist_vestuario.xls` e/ou `_olist_acessorios.xls`;
+   - `inventario_<FRANQUIA>_NF<números>.xls`, quando há SKUs que já existem na conta;
    - `relatorio_<FRANQUIA>_NF<números>.md`.
+
+O que antes era revisão é decidido sozinho e aparece em "Decidido
+automaticamente" e no relatório: preço fora do markup → vale o do Shopify;
+notas que parecem a mesma venda → seguem as duas (desmarque uma e gere de
+novo se for a mesma); SKU que a conta já tem com outro espaço → usa o da
+conta; Shopify fora do ar → preço pelo markup; sem exportação → usa os lotes
+já importados da franquia (sem o estoque atual). Só para quando uma nota não
+pôde ser lida, a soma não bate, o destinatário é misto, ou a Olist recusaria
+(pai com duas variações iguais).
 
 ## Na Olist da franquia
 
