@@ -1,0 +1,24 @@
+{
+  "_como_funciona": "A categoria do modelo sai da 1a palavra do nome do modelo (sem acento, minúsculas). Se a 1a palavra não estiver em nenhuma lista, procura qualquer palavra do nome. Se ainda assim não achar, usa o prefixo do NCM. O que sobrar vai para 'vestuario' e entra no relatório para revisão. Para corrigir um caso específico sem mexer aqui, use --categoria no montar_planilha.py.",
+  "acessorios": {
+    "palavras": [
+      "bolsa", "mala", "mochila", "necessaire", "nécessaire", "ecobag", "sacola", "pochete", "carteira", "porta",
+      "bone", "viseira", "chapeu", "gorro", "bandana", "tiara", "faixa", "headband", "munhequeira",
+      "elastico", "scrunchie", "presilha", "prendedor", "piranha",
+      "meia", "meiao", "luva", "luvas", "cinto",
+      "garrafa", "garrafinha", "squeeze", "copo", "caneca", "toalha", "tapete", "colchonete",
+      "chaveiro", "oculos", "mascara", "strap", "corda", "kit"
+    ],
+    "ncm_prefixos": ["6115", "6116", "6117", "6214", "6217", "6505", "6506", "4202", "6305", "6307", "9617", "3924", "3926", "7013", "7323", "7615", "9004", "4203", "6302"]
+  },
+  "vestuario": {
+    "palavras": [
+      "legging", "calca", "short", "shorts", "bermuda", "saia", "saia-short", "jogger",
+      "top", "cropped", "regata", "camiseta", "camisa", "blusa", "body", "polo", "sueter", "tricot",
+      "macacao", "macaquinho", "vestido", "conjunto",
+      "jaqueta", "casaco", "moletom", "colete", "corta-vento", "kimono",
+      "biquini", "maio", "sutia", "bra", "calcinha", "cueca"
+    ],
+    "ncm_prefixos": ["61", "62"]
+  }
+}
