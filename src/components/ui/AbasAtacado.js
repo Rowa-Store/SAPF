@@ -11,6 +11,7 @@ const ABAS = [
   { href: '/pedidos', rotulo: 'Notas B2B' },
   { href: '/pedidos/transportadoras', rotulo: 'Transportadoras' },
   { href: '/pedidos/clientes', rotulo: 'Clientes franqueados' },
+  { href: '/pedidos/importacao-produtos', rotulo: 'Importação de produtos' },
 ];
 
 export default async function AbasAtacado() {

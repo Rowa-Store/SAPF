@@ -499,3 +499,20 @@ código lê, nessa ordem, metafield do cliente, `company` do endereço, um
 `customAttribute` do checkout e por último a observação do pedido — usando o
 primeiro valor que tiver 14 dígitos. Os pontos em aberto continuam marcados
 com `// TODO` no código.
+
+---
+
+## Importação de produtos para franquias (NF-e → planilha da Olist)
+
+Aba **B2B → Importação de produtos** (`/pedidos/importacao-produtos`;
+financeiro e atacado). Das NF-e de venda da Rowa para uma franquia (XML ou
+PDF da DANFE), gera as planilhas `.xls` de importação de produtos da Olist da
+franquia (uma por categoria: vestuário e acessórios), a planilha de
+inventário dos SKUs que a conta já tem e o relatório. Preço de venda do
+Shopify; markup confirmado por nota e por categoria. Não grava nada na Olist.
+
+Lógica em `src/lib/franquias-olist/` (porte dos scripts Python de
+`docs/referencia-danfe-olist/`, que seguem como especificação; paridade em
+`scripts/paridade-python.mjs`). Guia de uso:
+`docs/referencia-danfe-olist/COMO_USAR_NO_SAPF.md`. Histórico opcional: rode
+`supabase/importacoes-produtos.sql`.
