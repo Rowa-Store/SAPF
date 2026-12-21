@@ -29,19 +29,40 @@ export function cepDeEntrega(endereco) {
 }
 
 /**
+ * O frete do pedido foi cotado pelo próprio Shopify nos Correios (integração
+ * dos Correios no checkout/rascunho: `source` "Correios", `code`
+ * "correios_03220")? Aí o valor cobrado já É a cotação SEDEX/PAC — comparar
+ * com outra estimativa só gera ruído. Frete digitado à mão ("custom",
+ * `source` "shopify") continua sendo conferido.
+ */
+export function freteCotadoPeloShopify(linhaFrete) {
+  if (!linhaFrete) return false;
+  return String(linhaFrete.source ?? '').toLowerCase() === 'correios' || /^correios_/i.test(String(linhaFrete.code ?? ''));
+}
+
+/**
  * O botão "! frete divergente" aparece?
  *
- * @param {{ formaEnvio?: string, pesoKg?: string|number|null, cobrado?: number, estimado?: number|null }} dados
+ * Só com cotação de verdade dos Correios (`fonte` 'correios'). Quando o Hub
+ * não consegue cotar ele devolve `source` 'estimated' — uma fórmula por faixa
+ * de CEP + R$/kg que erra centenas de reais em pedido de atacado (pedido
+ * #90734: R$ 851 do SEDEX contra R$ 223 da fórmula; #90634: "faltou cobrar
+ * R$ 1.102" num pedido de 164 kg). Com essa fonte o botão não aparece.
+ *
+ * @param {{ formaEnvio?: string, pesoKg?: string|number|null, cobrado?: number, estimado?: number|null,
+ *   fonte?: string }} dados
  *   `formaEnvio` da nota na tela ('C' = Correios); `cobrado` é o frete do
- *   pedido no Shopify; `estimado` a cotação do Hub (null = não veio).
+ *   pedido no Shopify; `estimado` a cotação do Hub (null = não veio);
+ *   `fonte` o `source` da cotação do Hub ('correios' | 'estimated').
  * @returns {{ divergente: boolean, diferenca: number|null }}
  *   `diferenca` = estimado − cobrado (positiva: faltou cobrar).
  */
-export function freteDivergente({ formaEnvio, pesoKg, cobrado, estimado }) {
+export function freteDivergente({ formaEnvio, pesoKg, cobrado, estimado, fonte }) {
   const est = Number(estimado);
   if (estimado == null || !Number.isFinite(est)) return { divergente: false, diferenca: null };
   const cob = Number(cobrado ?? 0) || 0;
   const diferenca = Math.round((est - cob) * 100) / 100;
+  if (fonte !== 'correios') return { divergente: false, diferenca };
   if (formaEnvio !== 'C') return { divergente: false, diferenca };
   if (!(Number(pesoKg) > 0)) return { divergente: false, diferenca };
   // Frete zerado com estimativa positiva: sempre aparece.

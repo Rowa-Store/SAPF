@@ -5,7 +5,7 @@ import { ITENS_POR_PAGINA } from '@/lib/constants';
 import { comDesconto, descontoComMeiaNota } from '@/lib/fiscal/desconto';
 import { ehMarkupHibrido, lerDescontoExtra, lerMarkup, markupDoItem, valorComMarkup } from '@/lib/fiscal/markup';
 import { recalcularParcelas } from '@/lib/fiscal/pagamento';
-import { cepDeEntrega, freteDivergente, servicoDaFormaFrete } from '@/lib/fiscal/frete';
+import { cepDeEntrega, freteCotadoPeloShopify, freteDivergente, servicoDaFormaFrete } from '@/lib/fiscal/frete';
 import { trocarTransporte } from '@/lib/fiscal/transporte';
 
 /** O preço de varejo e o "é acessório" andam junto com o item na tela, mas
@@ -304,7 +304,13 @@ export function useIncluirRascunho(id) {
   const cepEntrega = cepDeEntrega(dados?.pedido?.shippingAddress);
   const servicoFrete = servicoDaFormaFrete(notaFiscalNaTela?.forma_frete);
   const viaCorreios = notaFiscalNaTela?.forma_envio === 'C';
-  const chaveFrete = carregado && viaCorreios && pesoKgNota && cepEntrega ? `${cepEntrega}|${pesoKgNota}|${servicoFrete}` : null;
+  // Frete cotado pelo próprio Shopify nos Correios: o cobrado já é a cotação,
+  // não há o que conferir — nem chama o Hub.
+  const freteDoShopify = carregado && freteCotadoPeloShopify(dados.pedido.linhaFrete);
+  const chaveFrete =
+    carregado && viaCorreios && !freteDoShopify && pesoKgNota && cepEntrega
+      ? `${cepEntrega}|${pesoKgNota}|${servicoFrete}`
+      : null;
   useEffect(() => {
     if (!chaveFrete) return;
     let cancelado = false;
@@ -335,6 +341,7 @@ export function useIncluirRascunho(id) {
     pesoKg: pesoKgNota,
     cobrado: frete,
     estimado: estimativaFrete?.price ?? null,
+    fonte: estimativaFrete?.source,
   });
 
   const itensForamEditados = carregado ? JSON.stringify(itensEditados) !== JSON.stringify(itensOriginais) : false;

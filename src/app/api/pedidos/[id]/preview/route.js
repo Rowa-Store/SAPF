@@ -338,6 +338,10 @@ export async function GET(request, { params }) {
         totalItens: pedido.lineItems.length,
         paginasLidas: pedido.paginasLidas,
         valorFrete: Number(pedido.currentShippingPriceSet?.shopMoney?.amount ?? 0),
+        // Quem calculou o frete no Shopify — ver freteCotadoPeloShopify.
+        linhaFrete: pedido.shippingLine
+          ? { title: pedido.shippingLine.title, source: pedido.shippingLine.source, code: pedido.shippingLine.code }
+          : null,
         cnpj,
         origemCnpj: origem,
         metodoPagamento: metodoPagamento,
