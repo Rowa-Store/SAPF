@@ -134,6 +134,75 @@ export function pesoDaNota(valor) {
 }
 
 // ---------------------------------------------------------------------------
+// Peso da nota — hierarquia. A nota usa o primeiro peso que existir:
+//   1. `custom.peso_hub`: peso da Separação do Hub (medido na balança ou
+//      calculado depois da bipagem), com a origem em `custom.peso_hub_origem`;
+//   2. `custom.peso`: preenchido à mão no Shopify por quem não usou o Hub;
+//   3. estimado pelo Shopify: `totalWeight` do pedido (soma das peças, em g)
+//      + PESO_CAIXA_G por volume (`volume_pedido`; ilegível conta como 1).
+// Nada disso bloqueia a nota: sem nenhum peso ela vai sem `peso_bruto` e a
+// tela avisa.
+// ---------------------------------------------------------------------------
+
+/** Peso de cada caixa (volume), em g — espelha PESO_CAIXA_G de
+ *  lib/atacado-data.ts do hub-rowa. Mudou lá, muda aqui. */
+export const PESO_CAIXA_G = 120;
+
+/** Rótulo da origem do peso, para a tela. */
+export const ROTULO_ORIGEM_PESO = {
+  hub_medido: 'Hub (medido)',
+  hub_calculado: 'Hub (calculado)',
+  metafield: 'metafield peso',
+  shopify_estimado: 'estimado Shopify',
+  sem_peso: 'sem peso',
+};
+
+const formatarKg = (kg) => kg.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+
+/**
+ * Resolve o peso bruto da nota pela hierarquia acima.
+ *
+ * @param {{ pesoHub?: string, pesoHubOrigem?: string, pesoMetafield?: string,
+ *   totalWeightG?: string|number, volumes?: string|number }} entrada
+ *   metafields crus do pedido; `volumes` é o `volume_pedido` cru.
+ * @returns {{ kg: string|null, origem: 'hub_medido'|'hub_calculado'|'metafield'|'shopify_estimado'|'sem_peso',
+ *   detalhe?: string, volumes?: number, volumesLidos?: boolean }}
+ *   `kg` com 3 casas (como pesoDaNota), ou null em `sem_peso`.
+ */
+export function resolverPeso({ pesoHub, pesoHubOrigem, pesoMetafield, totalWeightG, volumes } = {}) {
+  const hub = pesoDaNota(pesoHub);
+  if (hub) {
+    const medido = String(pesoHubOrigem ?? '').trim().toLowerCase() === 'medido';
+    const origem = medido ? 'hub_medido' : 'hub_calculado';
+    return { kg: hub, origem, detalhe: ROTULO_ORIGEM_PESO[origem] };
+  }
+
+  const manual = pesoDaNota(pesoMetafield);
+  if (manual) return { kg: manual, origem: 'metafield', detalhe: ROTULO_ORIGEM_PESO.metafield };
+
+  const pecasG = Number(totalWeightG ?? 0);
+  if (Number.isFinite(pecasG) && pecasG > 0) {
+    const lidos = quantidadeDeVolumes(volumes);
+    const qtd = lidos ?? 1;
+    const kg = pecasG / 1000 + (PESO_CAIXA_G / 1000) * qtd;
+    const detalhe =
+      `${formatarKg(pecasG / 1000)} kg de peças + ${qtd} × ${PESO_CAIXA_G} g` +
+      (lidos ? '' : ' (volumes não informados — contado 1)');
+    return { kg: kg.toFixed(3), origem: 'shopify_estimado', detalhe, volumes: qtd, volumesLidos: Boolean(lidos) };
+  }
+
+  return { kg: null, origem: 'sem_peso' };
+}
+
+/** "7,210 kg — Hub (medido)" para a tela; sem peso, o aviso. */
+export function descreverPeso(peso) {
+  if (!peso?.kg) return 'sem peso — ninguém pesou e o Shopify não tem o peso das peças';
+  const kg = formatarKg(Number(peso.kg));
+  if (peso.origem === 'shopify_estimado') return `${kg} kg — estimado Shopify (${peso.detalhe})`;
+  return `${kg} kg — ${ROTULO_ORIGEM_PESO[peso.origem] ?? peso.origem}`;
+}
+
+// ---------------------------------------------------------------------------
 // Metafield `custom.transportadora` do pedido — texto livre digitado no
 // Shopify: "correios", "retirada" ou o nome (ou um pedaço do nome) de uma
 // transportadora do cadastro. Quando vem preenchido, manda no transporte da

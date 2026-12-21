@@ -5,6 +5,7 @@ import { ITENS_POR_PAGINA } from '@/lib/constants';
 import { comDesconto, descontoComMeiaNota } from '@/lib/fiscal/desconto';
 import { ehMarkupHibrido, lerDescontoExtra, lerMarkup, markupDoItem, valorComMarkup } from '@/lib/fiscal/markup';
 import { recalcularParcelas } from '@/lib/fiscal/pagamento';
+import { cepDeEntrega, freteDivergente, servicoDaFormaFrete } from '@/lib/fiscal/frete';
 import { trocarTransporte } from '@/lib/fiscal/transporte';
 
 /** O preço de varejo e o "é acessório" andam junto com o item na tela, mas
@@ -69,6 +70,11 @@ export function useIncluirRascunho(id) {
   const [marcadoBoleto, setMarcadoBoleto] = useState(false);
   const [marcandoBoleto, setMarcandoBoleto] = useState(false);
   const [erroMarcarBoleto, setErroMarcarBoleto] = useState(null);
+
+  // Estimativa do frete dos Correios (cotação do Hub) para o botão
+  // "! frete divergente". `{ chave, estimativa }` ou `{ chave, erro }`; a
+  // chave (CEP|peso|serviço) evita mostrar a cotação de outro transporte.
+  const [freteEstimado, setFreteEstimado] = useState(null);
 
   useEffect(() => {
     fetch(`/api/pedidos/${id}/preview`)
@@ -292,6 +298,45 @@ export function useIncluirRascunho(id) {
   const transporteBloqueado = transporte ? null : (dados?.transporteBloqueado ?? null);
   const notaFiscalNaTela =
     carregado && transporte ? trocarTransporte(dados.payload.nota_fiscal, transporte.bloco) : dados?.payload?.nota_fiscal;
+  // Frete divergente: só com Correios na nota, peso resolvido e CEP de
+  // entrega. Falha na cotação esconde o botão — nunca bloqueia a nota.
+  const pesoKgNota = dados?.peso?.kg ?? null;
+  const cepEntrega = cepDeEntrega(dados?.pedido?.shippingAddress);
+  const servicoFrete = servicoDaFormaFrete(notaFiscalNaTela?.forma_frete);
+  const viaCorreios = notaFiscalNaTela?.forma_envio === 'C';
+  const chaveFrete = carregado && viaCorreios && pesoKgNota && cepEntrega ? `${cepEntrega}|${pesoKgNota}|${servicoFrete}` : null;
+  useEffect(() => {
+    if (!chaveFrete) return;
+    let cancelado = false;
+    const [cep, pesoKg, servico] = chaveFrete.split('|');
+    fetch(`/api/pedidos/${id}/frete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cep, pesoKg: Number(pesoKg), servico }),
+    })
+      .then(async (r) => {
+        const corpo = await r.json().catch(() => ({}));
+        if (!r.ok || !corpo.estimativa) throw new Error(corpo.erro ?? `HTTP ${r.status}`);
+        return corpo.estimativa;
+      })
+      .then((estimativa) => !cancelado && setFreteEstimado({ chave: chaveFrete, estimativa }))
+      .catch((e) => {
+        console.error('[frete] Não foi possível estimar o frete:', e.message);
+        if (!cancelado) setFreteEstimado({ chave: chaveFrete, erro: e.message });
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [id, chaveFrete]);
+  const estimativaFrete = freteEstimado?.chave === chaveFrete ? freteEstimado.estimativa ?? null : null;
+  const erroEstimativaFrete = Boolean(chaveFrete && freteEstimado?.chave === chaveFrete && freteEstimado.erro);
+  const { divergente: freteDivergenteNaTela, diferenca: diferencaFrete } = freteDivergente({
+    formaEnvio: notaFiscalNaTela?.forma_envio,
+    pesoKg: pesoKgNota,
+    cobrado: frete,
+    estimado: estimativaFrete?.price ?? null,
+  });
+
   const itensForamEditados = carregado ? JSON.stringify(itensEditados) !== JSON.stringify(itensOriginais) : false;
   // Já ter rascunho não bloqueia: o Tiny às vezes acusa duplicidade e a saída
   // é reenviar com uma alteração mínima. Nota emitida, sim.
@@ -360,5 +405,10 @@ export function useIncluirRascunho(id) {
     marcandoBoleto,
     erroMarcarBoleto,
     alternarBoleto,
+    estimativaFrete,
+    erroEstimativaFrete,
+    freteDivergente: freteDivergenteNaTela,
+    diferencaFrete,
+    cepEntrega,
   };
 }

@@ -11,6 +11,7 @@ import { lerMarkup, ehAcessorio, formatarMarkup, markupPadrao, MARKUP_FRANQUIA_A
 import {
   blocoDoTransporte,
   problemaDoTransporte,
+  resolverPeso,
   resolverTransporte,
   transporteDaTransportadora,
 } from '@/lib/fiscal/transporte';
@@ -114,9 +115,24 @@ export async function GET(request, { params }) {
 
     const metodoPagamento = getMetafield("metodo_pagamento") || "Não informado";
     const volumePedido = getMetafield("volume_pedido") || "Não informado";
-    // Peso das caixas, pesadas na expedição — metafield custom.peso, tipo
-    // Weight (JSON com valor e unidade; ver pesoDaNota). Vazio = nota sem peso.
-    const pesoPedido = getMetafield("peso");
+    // Peso bruto da nota pela hierarquia (ver resolverPeso em transporte.js):
+    // custom.peso_hub (Separação do Hub) → custom.peso (manual no Shopify) →
+    // peças do Shopify + 120 g por volume. Nunca bloqueia a nota.
+    const peso = resolverPeso({
+      pesoHub: getMetafield("peso_hub"),
+      pesoHubOrigem: getMetafield("peso_hub_origem"),
+      pesoMetafield: getMetafield("peso"),
+      totalWeightG: pedido.totalWeight,
+      volumes: volumePedido,
+    });
+    if (peso.origem === "shopify_estimado") {
+      alertas.push("Peso estimado pelo Shopify (peças + caixas) — ninguém pesou este pedido.");
+    } else if (peso.origem === "sem_peso") {
+      alertas.push(
+        "Pedido sem peso: nem o Hub nem o metafield peso têm valor, e o Shopify não tem o peso das peças. " +
+          "A nota vai sem peso bruto."
+      );
+    }
     // Texto livre ("1200,45", "1.200,45", "R$ 1200.00") — quem converte para
     // número é desconto.js; aqui o valor segue cru, como os outros metafields.
     const descontoPedido = getMetafield("desconto");
@@ -250,7 +266,7 @@ export async function GET(request, { params }) {
     // 4. Nota montada a partir do pedido.
     const { payload, alertas: alertasNota, markup, precosVarejo, acessorios, meiaNota, descontoPedido: valorDescontoPedido } = montarNotaAtacado(pedido, classificacao, {
       volumes: volumePedido,
-      peso: pesoPedido,
+      pesoKg: peso.kg,
       metodoPagamento: metodoPagamento,
       desconto: descontoPedido,
       markup: markupFranquia,
@@ -365,6 +381,8 @@ export async function GET(request, { params }) {
       // ambíguo, inativo, "transportadora" sem anexo no cliente ou cadastro
       // ilegível); null = pode criar.
       transporteBloqueado,
+      // Peso bruto que entrou na nota e de onde veio: { kg, origem, detalhe }.
+      peso,
       totalNota: totalDaNota(payload),
       alertas,
       jaProcessado: processado.processado,

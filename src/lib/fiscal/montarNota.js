@@ -15,7 +15,7 @@ import { TRANSPORTE_PADRAO, pesoDaNota, quantidadeDeVolumes } from './transporte
 /**
  * @param {object} pedidoShopify pedido já completo (com todos os lineItems)
  * @param {"atacado"|"franquia"} classificacao
- * @param {{ volumes?: string|number, peso?: string|number, metodoPagamento?: string, desconto?: string|number, markup?: number|{ acessorio: number, vestuario: number }, transporte?: object }} [opcoes]
+ * @param {{ volumes?: string|number, peso?: string|number, pesoKg?: string|null, metodoPagamento?: string, desconto?: string|number, markup?: number|{ acessorio: number, vestuario: number }, transporte?: object }} [opcoes]
  *   `volumes`, `metodoPagamento` e `desconto` são os metafields
  *   `volume_pedido`, `metodo_pagamento` e `desconto` do Shopify, crus — quem
  *   lê os metafields é a rota do preview. `peso` é o metafield `custom.peso`
@@ -160,7 +160,9 @@ export function montarNotaAtacado(pedidoShopify, classificacao, opcoes = {}) {
   // Tiny assume 1 e a etiqueta sai errada, então é melhor avisar do que deixar
   // passar batido.
   const volumes = quantidadeDeVolumes(opcoes.volumes);
-  const peso = pesoDaNota(opcoes.peso);
+  // `pesoKg` já resolvido pela hierarquia (resolverPeso em transporte.js) tem
+  // a palavra final, inclusive null; sem ele, o metafield `peso` cru.
+  const peso = opcoes.pesoKg !== undefined ? opcoes.pesoKg : pesoDaNota(opcoes.peso);
   if (!volumes) {
     alertas.push(
       'Quantidade de volumes não veio do Shopify — a nota vai com 1 volume. Confira antes de despachar.'
@@ -259,8 +261,8 @@ export function montarNotaAtacado(pedidoShopify, classificacao, opcoes = {}) {
       // ao cliente — ver transporte.js.
       ...(opcoes.transporte ?? TRANSPORTE_PADRAO),
       quantidade_volumes: volumes ?? 1,
-      // Peso das caixas pesadas na expedição (metafield custom.peso). É o peso
-      // bruto — com embalagem. Sem valor no Shopify, a nota vai sem peso.
+      // Peso bruto — com embalagem —, pela hierarquia de resolverPeso (Hub →
+      // metafield peso → estimado pelo Shopify). Sem nenhum, a nota vai sem peso.
       ...(peso ? { peso_bruto: peso } : {}),
       // A nota sai com o dia em que é emitida, não o dia do pedido.
       data_emissao: dataBr(),

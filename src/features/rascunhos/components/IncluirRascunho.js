@@ -34,7 +34,7 @@ function descreverMarkup(markup) {
 }
 import { OBS_PARCELA_FRETE_PIX, rotuloFormaPagamento } from '@/lib/fiscal/pagamento';
 import { formatarMoeda, textoEmailFranquia } from '@/lib/format';
-import { resumoDoTransporte } from '@/lib/fiscal/transporte';
+import { descreverPeso, resumoDoTransporte, ROTULO_ORIGEM_PESO } from '@/lib/fiscal/transporte';
 import { useIncluirRascunho } from '../hooks/useIncluirRascunho';
 import TrocarTransportadora from './TrocarTransportadora';
 
@@ -101,6 +101,11 @@ export default function IncluirRascunho({ params }) {
     marcandoBoleto,
     erroMarcarBoleto,
     alternarBoleto,
+    estimativaFrete,
+    erroEstimativaFrete,
+    freteDivergente,
+    diferencaFrete,
+    cepEntrega,
   } = useIncluirRascunho(id);
 
   const [saindoIndices, setSaindoIndices] = useState(() => new Set());
@@ -111,6 +116,7 @@ export default function IncluirRascunho({ params }) {
   const [trocandoTransporte, setTrocandoTransporte] = useState(false);
   const [mostrandoShopify, setMostrandoShopify] = useState(false);
   const [comparandoTotais, setComparandoTotais] = useState(false);
+  const [comparandoFrete, setComparandoFrete] = useState(false);
 
   function handleMarkup(valor) {
     if (alterarMarkup(valor)) {
@@ -594,7 +600,24 @@ export default function IncluirRascunho({ params }) {
             </button>
           )}
         </div>
-        <div>Frete: {formatarMoeda(dados.pedido.valorFrete)}</div>
+        <div>
+          Frete: {formatarMoeda(dados.pedido.valorFrete)}
+          {freteDivergente && (
+            <button
+              className="secundario pequeno"
+              style={{ color: 'var(--amarelo)', borderColor: 'var(--amarelo)', marginLeft: '0.75rem', fontWeight: 600 }}
+              onClick={() => setComparandoFrete(true)}
+              title="Comparar o frete cobrado com a estimativa dos Correios"
+            >
+              ! frete divergente
+            </button>
+          )}
+          {erroEstimativaFrete && (
+            <span className="fraco" style={{ marginLeft: '0.75rem', fontSize: '0.85em' }}>
+              Não foi possível estimar o frete
+            </span>
+          )}
+        </div>
         {/* Desconto do metafield `desconto` do Shopify, já convertido em
             número e abatido do total pelo Tiny — ver desconto.js. */}
         <div>
@@ -653,12 +676,9 @@ export default function IncluirRascunho({ params }) {
             metafield — se o Shopify não mandou nada, a nota vai com 1 volume e
             o alerta lá em cima avisa. */}
         <div>Quantidade de volumes: {dados.payload?.nota_fiscal?.quantidade_volumes ?? 1}</div>
-        <div>
-          Peso bruto:{' '}
-          {dados.payload?.nota_fiscal?.peso_bruto
-            ? `${Number(dados.payload.nota_fiscal.peso_bruto).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} kg`
-            : 'sem peso (metafield peso vazio)'}
-        </div>
+        {/* Hierarquia: Hub → metafield peso → estimado pelo Shopify (ver
+            resolverPeso em transporte.js). */}
+        <div>Peso bruto: {descreverPeso(dados.peso)}</div>
       </div>
 
       <Modal
@@ -678,6 +698,43 @@ export default function IncluirRascunho({ params }) {
           }}
           shopify={dados.pedido.resumoShopify}
         />
+      </Modal>
+
+      <Modal
+        aberto={comparandoFrete && freteDivergente}
+        titulo={`Frete divergente — pedido ${dados.pedido.name}`}
+        aoFechar={() => setComparandoFrete(false)}
+      >
+        {estimativaFrete && (
+          <div style={{ display: 'grid', gap: '0.5rem' }}>
+            <div>Frete cobrado no pedido: {formatarMoeda(Number(dados.pedido.valorFrete ?? 0))}</div>
+            <div>
+              Frete estimado (Correios, {estimativaFrete.serviceName || 'SEDEX contrato'}):{' '}
+              {formatarMoeda(estimativaFrete.price)}
+            </div>
+            <div>
+              <strong style={{ color: diferencaFrete > 0 ? 'var(--alerta)' : 'var(--ok)' }}>
+                Diferença: {formatarMoeda(Math.abs(diferencaFrete ?? 0))}{' '}
+                {diferencaFrete > 0 ? '(faltou cobrar)' : '(cobrado a mais)'}
+              </strong>
+            </div>
+            <div className="fraco">
+              Base da estimativa: {descreverPeso(dados.peso)}
+              {dados.peso?.origem && ` (origem: ${ROTULO_ORIGEM_PESO[dados.peso.origem] ?? dados.peso.origem})`}
+              {' · '}
+              {dados.payload?.nota_fiscal?.quantidade_volumes ?? 1} volume(s) · CEP {cepEntrega} · serviço{' '}
+              {estimativaFrete.serviceCode}
+              {estimativaFrete.packageWeightKg != null &&
+                ` · peso cotado ${Number(estimativaFrete.packageWeightKg).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} kg`}
+            </div>
+            {(estimativaFrete.source === 'estimated' || estimativaFrete.warning) && (
+              <div style={{ color: 'var(--amarelo)' }}>Cotação aproximada — os Correios não responderam.</div>
+            )}
+            <p className="fraco" style={{ margin: 0 }}>
+              Estimativa. O custo real é o que aparece no SISTUT/fatura dos Correios.
+            </p>
+          </div>
+        )}
       </Modal>
 
       {/* Incluir à esquerda, emitir à direita. Emitir aparece sempre, mas só
