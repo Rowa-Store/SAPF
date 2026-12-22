@@ -1182,3 +1182,19 @@ export async function marcarImportacaoProdutosImportada(id, importado) {
     .eq('id', id);
   return error ? { ok: false, erro: error.message, semTabela: semTabela(error) } : { ok: true };
 }
+
+/** Sonda pública de disponibilidade. HEAD funciona mesmo com a tabela vazia. */
+export async function bancoDisponivel() {
+  try {
+    const db = obterCliente();
+    if (!db) return false;
+    const { status } = await db
+      .from('notas_processadas')
+      .select('id', { head: true })
+      .limit(1)
+      .abortSignal(AbortSignal.timeout(5000));
+    return status === 200 || status === 206;
+  } catch {
+    return false;
+  }
+}

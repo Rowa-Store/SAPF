@@ -17,6 +17,7 @@ function negar(req, status, mensagem, destino) {
 
 export async function middleware(req) {
   const caminho = req.nextUrl.pathname;
+  if (caminho === '/api/health') return NextResponse.next();
   const url = process.env.SUPABASE_URL;
   const chave = process.env.SUPABASE_ANON_KEY;
 
