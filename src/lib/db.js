@@ -9,14 +9,23 @@ import { somenteDigitos } from './utils.js';
 
 let cliente = null;
 
+/**
+ * Chave de servidor do Supabase. Preferência para a secret key nova
+ * (sb_secret_…), que o Infisical rotaciona sozinho; a service_role legada
+ * (JWT) fica como fallback até ser desativada no painel do Supabase.
+ */
+export function chaveServidorSupabase(env = process.env) {
+  return env.SUPABASE_SECRET_KEY?.trim() || env.SUPABASE_SERVICE_ROLE_KEY?.trim() || null;
+}
+
 /** Cria o cliente sob demanda. Devolve null se o Supabase não estiver configurado. */
 function obterCliente() {
   if (cliente) return cliente;
   const url = process.env.SUPABASE_URL;
-  const chave = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const chave = chaveServidorSupabase();
   if (!url || !chave) return null;
 
-  // A service role key só pode ser usada no servidor (API Routes) — ela ignora
+  // A chave de servidor só pode ser usada no servidor (API Routes) — ela ignora
   // as políticas de RLS.
   cliente = createClient(url, chave, {
     auth: { persistSession: false },
@@ -30,7 +39,7 @@ function obterCliente() {
 
 const SEM_CONFIG = {
   ok: false,
-  erro: 'Supabase não configurado (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY ausentes).',
+  erro: 'Supabase não configurado (SUPABASE_URL / SUPABASE_SECRET_KEY ausentes).',
 };
 
 /** Grava (ou atualiza) o pedido no status "preview". */

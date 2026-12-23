@@ -1,0 +1,55 @@
+name: Rotação de segredos
+
+# Mensal: rotaciona SAPF_HUB_SECRET e RESEND_API_KEY (dia 1, 07:00 BRT).
+# Semanal: redeploy do SAPF e do Hub (segunda, 07:30 BRT), para um segredo
+# rotacionado — inclusive a SUPABASE_SECRET_KEY, que o Infisical rotaciona
+# sozinho — chegar à produção mesmo sem push no main.
+# Configuração: docs/rotacao-segredos.md.
+
+on:
+  schedule:
+    - cron: '0 10 1 * *'
+    - cron: '30 10 * * 1'
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: 'rotacionar ou redeploy'
+        type: choice
+        options: [redeploy, rotacionar]
+        default: redeploy
+      alvo:
+        description: 'O que rotacionar (só com acao=rotacionar)'
+        type: choice
+        options: [todos, hub, resend]
+        default: todos
+
+permissions:
+  id-token: write # token OIDC para entrar no Infisical, sem segredo no repositório
+  contents: read
+
+concurrency:
+  group: rotacao-segredos
+  cancel-in-progress: false
+
+jobs:
+  rotacao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Executar
+        env:
+          ACAO: ${{ github.event_name == 'workflow_dispatch' && inputs.acao || (github.event.schedule == '0 10 1 * *' && 'rotacionar' || 'redeploy') }}
+          ALVO: ${{ inputs.alvo || 'todos' }}
+          INFISICAL_URL: ${{ vars.INFISICAL_URL }}
+          INFISICAL_OIDC_AUDIENCE: ${{ vars.INFISICAL_OIDC_AUDIENCE }}
+          INFISICAL_IDENTITY_ID: ${{ vars.INFISICAL_IDENTITY_ID }}
+          INFISICAL_SAPF_PROJECT_ID: ${{ vars.INFISICAL_SAPF_PROJECT_ID }}
+          INFISICAL_HUB_PROJECT_ID: ${{ vars.INFISICAL_HUB_PROJECT_ID }}
+          INFISICAL_HUB_PATH: ${{ vars.INFISICAL_HUB_PATH }}
+          INFISICAL_ENV: ${{ vars.INFISICAL_ENV }}
+          HUB_URL: ${{ vars.HUB_URL }}
+        run: node scripts/rotacionar-segredos.mjs "$ACAO" "$ALVO"

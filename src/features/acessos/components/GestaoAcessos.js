@@ -185,7 +185,7 @@ export default function GestaoAcessos() {
         <div className="aviso">
           <strong>Não foi possível carregar os acessos.</strong>
           <p>{erro}</p>
-          <p>Confira em Sys Info se o Supabase está configurado (SUPABASE_SERVICE_ROLE_KEY) e se supabase/acessos.sql já foi rodado.</p>
+          <p>Confira em Sys Info se o Supabase está configurado (SUPABASE_SECRET_KEY) e se supabase/acessos.sql já foi rodado.</p>
         </div>
       )}
 
