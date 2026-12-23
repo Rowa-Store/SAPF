@@ -106,6 +106,14 @@ export default function IncluirRascunho({ params }) {
     freteDivergente,
     diferencaFrete,
     cepEntrega,
+    totalFoiValidado,
+    freteFoiValidado,
+    divergenciaPendente,
+    validarTotal,
+    validarFrete,
+    validacoes,
+    validando,
+    erroValidacao,
   } = useIncluirRascunho(id);
 
   const [saindoIndices, setSaindoIndices] = useState(() => new Set());
@@ -596,7 +604,7 @@ export default function IncluirRascunho({ params }) {
               onClick={() => setComparandoTotais(true)}
               title="Comparar a nota com o pedido no Shopify"
             >
-              ! valor divergente
+              {totalFoiValidado ? '✓ valor validado' : '! valor divergente'}
             </button>
           )}
         </div>
@@ -609,7 +617,7 @@ export default function IncluirRascunho({ params }) {
               onClick={() => setComparandoFrete(true)}
               title="Comparar o frete cobrado com a estimativa dos Correios"
             >
-              ! frete divergente
+              {freteFoiValidado ? '✓ frete validado' : '! frete divergente'}
             </button>
           )}
           {erroEstimativaFrete && (
@@ -698,6 +706,15 @@ export default function IncluirRascunho({ params }) {
           }}
           shopify={dados.pedido.resumoShopify}
         />
+        <BotaoValidar
+          validado={totalFoiValidado}
+          validacao={validacoes.total}
+          salvando={validando === 'total'}
+          erro={erroValidacao?.tipo === 'total' ? erroValidacao.mensagem : null}
+          aoValidar={async () => {
+            if (await validarTotal()) setComparandoTotais(false);
+          }}
+        />
       </Modal>
 
       <Modal
@@ -733,6 +750,15 @@ export default function IncluirRascunho({ params }) {
             <p className="fraco" style={{ margin: 0 }}>
               Estimativa. O custo real é o que aparece no SISTUT/fatura dos Correios.
             </p>
+            <BotaoValidar
+              validado={freteFoiValidado}
+              validacao={validacoes.frete}
+              salvando={validando === 'frete'}
+              erro={erroValidacao?.tipo === 'frete' ? erroValidacao.mensagem : null}
+              aoValidar={async () => {
+                if (await validarFrete()) setComparandoFrete(false);
+              }}
+            />
           </div>
         )}
       </Modal>
@@ -771,10 +797,19 @@ export default function IncluirRascunho({ params }) {
             {!emissao && (
               <button
                 onClick={() => setPedindoConfirmacaoEmissao(true)}
-                disabled={!podeEmitir || pedindoConfirmacaoEmissao || emitindo || enviando || pedindoConfirmacao}
+                disabled={
+                  !podeEmitir ||
+                  divergenciaPendente ||
+                  pedindoConfirmacaoEmissao ||
+                  emitindo ||
+                  enviando ||
+                  pedindoConfirmacao
+                }
                 title={
                   podeEmitir
-                    ? undefined
+                    ? divergenciaPendente
+                      ? 'Há divergência: abra o aviso e clique em "Validar valores" para liberar a emissão'
+                      : undefined
                     : dados.notaEmitida
                       ? 'A nota deste pedido já foi emitida'
                       : 'Inclua o rascunho no Tiny antes de emitir'
@@ -826,9 +861,15 @@ export default function IncluirRascunho({ params }) {
         </>
       )}
 
+      {podeEmitir && divergenciaPendente && !emissao && (
+        <p className="fraco" style={{ textAlign: 'right', color: 'var(--amarelo)' }}>
+          Divergência pendente: abra o aviso e clique em &quot;Validar valores&quot; para liberar a emissão.
+        </p>
+      )}
+
       {podeEmitir && (
         <>
-          {pedindoConfirmacaoEmissao && (
+          {pedindoConfirmacaoEmissao && !divergenciaPendente && (
             <div className="confirmacao">
               <p style={{ marginTop: 0 }}>
                 <strong>
@@ -875,6 +916,28 @@ export default function IncluirRascunho({ params }) {
       />
 
     </>
+  );
+}
+
+/** Rodapé dos pops de divergência: salva a validação e libera a emissão. */
+function BotaoValidar({ validado, validacao, salvando, erro, aoValidar }) {
+  const quem = [
+    validacao?.validadoPor && `por ${validacao.validadoPor}`,
+    validacao?.validadoEm && `em ${new Date(validacao.validadoEm).toLocaleString('pt-BR')}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return (
+    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.75rem', marginTop: '1rem' }}>
+      {erro && <span className="texto-erro">{erro}</span>}
+      {validado ? (
+        <span style={{ color: 'var(--ok)' }}>✓ Valores validados{quem && ` ${quem}`} — emissão liberada.</span>
+      ) : (
+        <button onClick={aoValidar} disabled={salvando}>
+          {salvando ? 'Salvando…' : 'Validar valores'}
+        </button>
+      )}
+    </div>
   );
 }
 
