@@ -5,7 +5,7 @@ import { ITENS_POR_PAGINA } from '@/lib/constants';
 import { comDesconto, descontoComMeiaNota } from '@/lib/fiscal/desconto';
 import { ehMarkupHibrido, lerDescontoExtra, lerMarkup, markupDoItem, valorComMarkup } from '@/lib/fiscal/markup';
 import { recalcularParcelas } from '@/lib/fiscal/pagamento';
-import { cepDeEntrega, freteDivergente, servicoDaFormaFrete } from '@/lib/fiscal/frete';
+import { cepDeEntrega, freteCotadoPeloShopify, freteDivergente, servicoDaFormaFrete } from '@/lib/fiscal/frete';
 import { trocarTransporte } from '@/lib/fiscal/transporte';
 
 /** O preço de varejo e o "é acessório" andam junto com o item na tela, mas
@@ -76,6 +76,14 @@ export function useIncluirRascunho(id) {
   // chave (CEP|peso|serviço) evita mostrar a cotação de outro transporte.
   const [freteEstimado, setFreteEstimado] = useState(null);
 
+  // "Validar valores" nos pops de divergência, salvo no Supabase (ver
+  // api/pedidos/[id]/validacao): { total?, frete? } com { chave, validadoPor,
+  // validadoEm }. Se a diferença mudar depois (item editado, nova cotação), a
+  // chave não bate e a emissão volta a pedir validação.
+  const [validacoes, setValidacoes] = useState({});
+  const [validando, setValidando] = useState(null);
+  const [erroValidacao, setErroValidacao] = useState(null);
+
   useEffect(() => {
     fetch(`/api/pedidos/${id}/preview`)
       .then(async (r) => {
@@ -99,6 +107,7 @@ export function useIncluirRascunho(id) {
         setMarkup(corpo.markup);
         setMarkupOriginal(corpo.markup);
         setMarcadoBoleto(Boolean(corpo.boleto?.marcado));
+        setValidacoes(corpo.validacoes ?? {});
       })
       .catch((e) => setErroCarregamento(e.message));
   }, [id]);
@@ -224,6 +233,7 @@ export function useIncluirRascunho(id) {
   /** Emite o último rascunho do pedido — a rota lê o id da nota do Supabase,
    *  então o que vai é o que está no Tiny, não o que está editado na tela. */
   async function confirmarEmissao() {
+    if (divergenciaPendente) return;
     setEmitindo(true);
     setErroEmissao(null);
     try {
@@ -304,7 +314,13 @@ export function useIncluirRascunho(id) {
   const cepEntrega = cepDeEntrega(dados?.pedido?.shippingAddress);
   const servicoFrete = servicoDaFormaFrete(notaFiscalNaTela?.forma_frete);
   const viaCorreios = notaFiscalNaTela?.forma_envio === 'C';
-  const chaveFrete = carregado && viaCorreios && pesoKgNota && cepEntrega ? `${cepEntrega}|${pesoKgNota}|${servicoFrete}` : null;
+  // Frete cotado pelo próprio Shopify nos Correios: o cobrado já é a cotação,
+  // não há o que conferir — nem chama o Hub.
+  const freteDoShopify = carregado && freteCotadoPeloShopify(dados.pedido.linhaFrete);
+  const chaveFrete =
+    carregado && viaCorreios && !freteDoShopify && pesoKgNota && cepEntrega
+      ? `${cepEntrega}|${pesoKgNota}|${servicoFrete}`
+      : null;
   useEffect(() => {
     if (!chaveFrete) return;
     let cancelado = false;
@@ -335,7 +351,40 @@ export function useIncluirRascunho(id) {
     pesoKg: pesoKgNota,
     cobrado: frete,
     estimado: estimativaFrete?.price ?? null,
+    fonte: estimativaFrete?.source,
   });
+
+  // Divergência só libera a emissão depois de "Validar valores" no pop.
+  const chaveDivergenciaTotal = totalDivergente ? (totalCheio - totalShopify).toFixed(2) : null;
+  const chaveDivergenciaFrete = freteDivergenteNaTela ? `${chaveFrete}|${Number(diferencaFrete ?? 0).toFixed(2)}` : null;
+  const totalFoiValidado = !chaveDivergenciaTotal || validacoes.total?.chave === chaveDivergenciaTotal;
+  const freteFoiValidado = !chaveDivergenciaFrete || validacoes.frete?.chave === chaveDivergenciaFrete;
+  const divergenciaPendente = !totalFoiValidado || !freteFoiValidado;
+
+  /** Salva o "Validar valores" do pop; devolve true se gravou. */
+  async function validar(tipo, chave) {
+    if (!chave) return false;
+    setValidando(tipo);
+    setErroValidacao(null);
+    try {
+      const resposta = await fetch(`/api/pedidos/${id}/validacao`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tipo, chave, orderName: dados?.pedido?.name }),
+      });
+      const corpo = await resposta.json().catch(() => ({}));
+      if (!resposta.ok) throw new Error(corpo.erro ?? 'Não foi possível salvar a validação.');
+      setValidacoes((atual) => ({ ...atual, [tipo]: corpo }));
+      return true;
+    } catch (e) {
+      setErroValidacao({ tipo, mensagem: e.message });
+      return false;
+    } finally {
+      setValidando(null);
+    }
+  }
+  const validarTotal = () => validar('total', chaveDivergenciaTotal);
+  const validarFrete = () => validar('frete', chaveDivergenciaFrete);
 
   const itensForamEditados = carregado ? JSON.stringify(itensEditados) !== JSON.stringify(itensOriginais) : false;
   // Já ter rascunho não bloqueia: o Tiny às vezes acusa duplicidade e a saída
@@ -410,5 +459,13 @@ export function useIncluirRascunho(id) {
     freteDivergente: freteDivergenteNaTela,
     diferencaFrete,
     cepEntrega,
+    totalFoiValidado,
+    freteFoiValidado,
+    divergenciaPendente,
+    validarTotal,
+    validarFrete,
+    validacoes,
+    validando,
+    erroValidacao,
   };
 }

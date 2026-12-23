@@ -6,7 +6,7 @@ import { obterPedidoCompleto } from '@/lib/integrations/shopify';
 import { classificarPedido, extrairCnpj } from '@/lib/fiscal/classificacao';
 import { descontoDaNota, montarNotaAtacado, totalDaNota } from '@/lib/fiscal/montarNota';
 import { resolverIe } from '@/lib/fiscal/inscricaoEstadual';
-import { boletosPorPedido, registrarPreview, jaProcessado, markupDaFranquia, transportadoraDoCliente, listarTransportadoras } from '@/lib/db';
+import { boletosPorPedido, validacoesDoPedido, registrarPreview, jaProcessado, markupDaFranquia, transportadoraDoCliente, listarTransportadoras } from '@/lib/db';
 import { lerMarkup, ehAcessorio, formatarMarkup, markupPadrao, MARKUP_FRANQUIA_ACESSORIO } from '@/lib/fiscal/markup';
 import {
   blocoDoTransporte,
@@ -308,6 +308,15 @@ export async function GET(request, { params }) {
       console.error(`[preview] Falha ao ler o boleto do pedido ${pedido.id}:`, erro.message);
     }
 
+    // 5c. "Validar valores" já feitos nos pops de divergência. Falha (ou a
+    // tabela ainda não criada) conta como nada validado.
+    let validacoes = {};
+    try {
+      validacoes = await validacoesDoPedido(pedido.id);
+    } catch (erro) {
+      console.error(`[preview] Falha ao ler as validações do pedido ${pedido.id}:`, erro.message);
+    }
+
     // 6. Histórico (não bloqueia se o Supabase não estiver configurado). Só
     // para pedido sem rascunho: gravar por cima de um já enviado trocava o
     // status para "preview" — a lista perdia o DANFE, a emissão recusava o
@@ -338,6 +347,10 @@ export async function GET(request, { params }) {
         totalItens: pedido.lineItems.length,
         paginasLidas: pedido.paginasLidas,
         valorFrete: Number(pedido.currentShippingPriceSet?.shopMoney?.amount ?? 0),
+        // Quem calculou o frete no Shopify — ver freteCotadoPeloShopify.
+        linhaFrete: pedido.shippingLine
+          ? { title: pedido.shippingLine.title, source: pedido.shippingLine.source, code: pedido.shippingLine.code }
+          : null,
         cnpj,
         origemCnpj: origem,
         metodoPagamento: metodoPagamento,
@@ -352,6 +365,8 @@ export async function GET(request, { params }) {
       payload,
       // { pelaForma, marcado } — ver 5b. null esconde o botão "Marcar como boleto".
       boleto,
+      // { total?, frete? } com { chave, validadoPor, validadoEm } — ver 5c.
+      validacoes,
       // Markup padrão (da franquia, se ela tem um cadastrado, ou da
       // classificação; híbrido quando a franquia mistura acessório e
       // vestuário), o preço do Shopify de cada item e se ele é acessório (na

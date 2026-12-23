@@ -72,7 +72,9 @@ query PedidoAtacado($id: ID!, $cursor: String) {
     currentTotalTaxSet       { shopMoney { amount } }
     currentTotalPriceSet     { shopMoney { amount } }
     totalReceivedSet         { shopMoney { amount } }
-    shippingLine { title }
+    # source "Correios" / code "correios_03220": frete cotado pelo próprio
+    # Shopify nos Correios (ver freteCotadoPeloShopify em fiscal/frete.js).
+    shippingLine { title source code }
     totalWeight
     customer {
       id displayName email phone

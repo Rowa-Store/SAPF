@@ -803,6 +803,49 @@ export async function removerIeDoCliente(cnpj) {
 
 const COLUNAS_BOLETO = 'shopify_order_id, emitido, numero_nf, pago_com, marcado_boleto';
 
+// Validações dos pops de divergência ("Validar valores") — ver
+// supabase/validacoes-divergencia.sql. tipo: 'total' ou 'frete'.
+export const TIPOS_VALIDACAO = ['total', 'frete'];
+
+/** { total?: { chave, validadoPor, validadoEm }, frete?: … } do pedido. Lança
+ *  erro se o Supabase falhar (a tela trata como nada validado). */
+export async function validacoesDoPedido(orderId) {
+  const db = obterCliente();
+  if (!db) return {};
+  const { data, error } = await db
+    .from('validacoes_divergencia')
+    .select('tipo, chave, validado_por, validado_em')
+    .eq('shopify_order_id', orderId);
+  if (error) throw new Error(`Falha ao ler as validações no Supabase: ${error.message}`);
+  return Object.fromEntries(
+    (data ?? []).map((r) => [r.tipo, { chave: r.chave, validadoPor: r.validado_por, validadoEm: r.validado_em }])
+  );
+}
+
+/** Grava (ou troca) a validação de um tipo de divergência do pedido. */
+export async function salvarValidacao({ orderId, orderName, tipo, chave, validadoPor }) {
+  const db = obterCliente();
+  if (!db) return SEM_CONFIG;
+  const { data, error } = await db
+    .from('validacoes_divergencia')
+    .upsert(
+      {
+        shopify_order_id: orderId,
+        ...(orderName ? { shopify_order_name: orderName } : {}),
+        tipo,
+        chave,
+        validado_por: validadoPor ?? null,
+        validado_em: new Date().toISOString(),
+      },
+      { onConflict: 'shopify_order_id,tipo' }
+    )
+    .select('tipo, chave, validado_por, validado_em')
+    .single();
+  return error
+    ? { ok: false, erro: error.message }
+    : { ok: true, validacao: { chave: data.chave, validadoPor: data.validado_por, validadoEm: data.validado_em } };
+}
+
 /** Formas aceitas em boletos.pago_com (null = boleto). */
 export const FORMAS_PAGO_COM = ['cartao', 'pix'];
 
