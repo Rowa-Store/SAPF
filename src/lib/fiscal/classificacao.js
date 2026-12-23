@@ -35,6 +35,12 @@ export function extrairDocumento(pedido) {
     : { documento: '', origem: null };
 }
 
+/** Documento da nota B2B: o CNPJ, onde quer que esteja; só sem ele, o CPF. */
+export function extrairDocumentoB2B(pedido) {
+  const { cnpj, origem } = extrairCnpj(pedido);
+  return cnpj ? { documento: cnpj, origem } : extrairDocumento(pedido);
+}
+
 /** Onde o documento do cliente pode estar, do mais estruturado para o mais improvisado. */
 function candidatosDeDocumento(pedido) {
   const candidatos = [];

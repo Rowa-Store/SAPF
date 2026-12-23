@@ -11,7 +11,7 @@
 
 import { listarPedidosDoDia, listarPedidosRecentes, tiposDosItens } from '@/lib/integrations/shopify';
 import { diaValido, hoje, intervaloDoDia } from '@/lib/datas';
-import { classificarComListaFranquia, extrairCnpj } from '@/lib/fiscal/classificacao';
+import { classificarComListaFranquia, extrairDocumentoB2B } from '@/lib/fiscal/classificacao';
 import { ehAcessorio } from '@/lib/fiscal/markup';
 import { ehMeiaNota } from '@/lib/fiscal/desconto';
 import { statusPorPedido, listarCnpjsFranquia, pedidosPorNfOuCnpj, listarTransportadoras } from '@/lib/db';
@@ -125,7 +125,7 @@ export async function GET(request) {
       (tiposPorPedido[p.id] ?? [p._bruto.primeiroItem?.nodes?.[0]?.product?.productType]).some(ehAcessorio);
 
     const lista = pedidos.map((p) => {
-      const { cnpj, origem } = extrairCnpj(p._bruto);
+      const { documento: cnpj, origem } = extrairDocumentoB2B(p._bruto);
       const situacao = situacoes[p.id];
       const classificacao = classificacoes[p.id];
       return {
@@ -144,7 +144,8 @@ export async function GET(request) {
         acessorio: classificacao === 'franquia' && temAcessorio(p),
         // Cliente que sai com meia nota (ver desconto.js).
         meiaNota: ehMeiaNota(cnpj),
-        cnpj: cnpj,
+        // CNPJ ou, sem ele, o CPF.
+        cnpj,
         origemCnpj: origem,
         status: situacao?.status ?? null,
         tinyNotaId: situacao?.tiny_nota_id ?? null,

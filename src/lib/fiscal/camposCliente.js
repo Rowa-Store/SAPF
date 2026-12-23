@@ -3,7 +3,7 @@
 
 export const CAMPOS_CLIENTE = [
   ['nome', 'Nome / razão social'],
-  ['cpf_cnpj', 'CNPJ'],
+  ['cpf_cnpj', 'CPF / CNPJ'],
   ['ie', 'Inscrição estadual (IE)'],
   ['endereco', 'Logradouro'],
   ['numero', 'Número'],

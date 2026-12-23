@@ -40,7 +40,7 @@ import {
   salvarItensPendentes,
   statusPorPedido,
 } from '@/lib/db';
-import { totalDaNota } from '@/lib/fiscal/montarNota';
+import { ajustarAoDocumento, clienteComCpf, totalDaNota } from '@/lib/fiscal/montarNota';
 import { avisoDoCadastro, conferirCadastroDosItens } from '@/lib/olist/cadastroDosItens';
 import { erroJson, paraGid } from '@/lib/utils';
 
@@ -108,7 +108,8 @@ export async function POST(request, { params }) {
     return erroJson('Corpo da requisição inválido: era esperado um JSON.', 400);
   }
 
-  const { payload, classificacao, orderName, confirmacaoTeste, itensPendentes, substituir } = corpo ?? {};
+  const { classificacao, orderName, confirmacaoTeste, itensPendentes, substituir } = corpo ?? {};
+  let { payload } = corpo ?? {};
 
   // Trava 1 — confirmação explícita de que a pessoa sabe que isso escreve no Tiny real.
   if (confirmacaoTeste !== true) {
@@ -122,6 +123,9 @@ export async function POST(request, { params }) {
   if (!payload?.nota_fiscal?.itens?.length) {
     return erroJson('Payload sem itens. Volte à tela do rascunho e confira o pedido.', 400);
   }
+
+  // O documento pode ter sido trocado na conferência (CNPJ ↔ CPF).
+  if (classificacao !== 'varejo') payload = ajustarAoDocumento(payload);
 
   // Trava 2 — segundo rascunho para o mesmo pedido só quando pedido
   // explicitamente (`substituir`), e nunca por cima de nota emitida.
@@ -152,11 +156,11 @@ export async function POST(request, { params }) {
   // (ver tiny.js). Então o cadastro é marcado como Contribuinte ICMS ANTES da
   // inclusão. Falhar aqui não derruba o rascunho: a nota ainda é só rascunho e
   // a emissão é manual dentro do Tiny, então o aviso volta para a tela e a
-  // pessoa decide o que fazer. O varejo (/varejo) vende para não contribuinte:
-  // o cadastro do cliente fica como está.
+  // pessoa decide o que fazer. O varejo (/varejo) e o cliente com CPF são não
+  // contribuintes: o cadastro do cliente fica como está.
   const contribuinte =
-    classificacao === 'varejo'
-      ? { ok: true, alterado: false, mensagem: 'Varejo: o cadastro do cliente não é marcado como Contribuinte ICMS.' }
+    classificacao === 'varejo' || clienteComCpf(payload.nota_fiscal.cliente)
+      ? { ok: true, alterado: false, mensagem: 'Não contribuinte: o cadastro do cliente não é marcado como Contribuinte ICMS.' }
       : await garantirContribuinteIcms(payload?.nota_fiscal?.cliente?.cpf_cnpj, {
           clienteNota: payload?.nota_fiscal?.cliente,
         });

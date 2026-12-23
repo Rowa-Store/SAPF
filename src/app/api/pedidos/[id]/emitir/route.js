@@ -15,7 +15,7 @@ import {
   obterNota,
   obterSituacaoNota,
 } from '@/lib/integrations/tiny';
-import { NATUREZA_VAREJO } from '@/lib/fiscal/montarNota';
+import { NATUREZA_VAREJO, clienteComCpf } from '@/lib/fiscal/montarNota';
 import {
   anotarErro,
   obterRascunhoCriado,
@@ -73,12 +73,12 @@ export async function POST(request, { params }) {
   }
   const recusaData = recusaPorDataDeEmissao(rascunho.rascunho?.payload_enviado?.nota_fiscal);
   if (recusaData) return falhou(gid, recusaData, 422);
-  // Varejo (/varejo) é venda para não contribuinte: em vez do Contribuinte
+  // Varejo (/varejo) e cliente com CPF: é venda para não contribuinte: em vez do Contribuinte
   // ICMS, confere a natureza — o Tiny troca em silêncio um nome que não está
   // no cadastro pela natureza padrão (de contribuinte), e a nota sairia com o
   // CFOP errado.
-  const varejo = rascunho.rascunho?.classificacao === 'varejo';
-  if (varejo) {
+  const naoContribuinte = rascunho.rascunho?.classificacao === 'varejo' || clienteComCpf(cliente);
+  if (naoContribuinte) {
     let natureza;
     try {
       natureza = conferirNatureza(await obterNota(tinyNotaId), NATUREZA_VAREJO);
@@ -94,7 +94,7 @@ export async function POST(request, { params }) {
       );
     }
   }
-  const contribuinte = varejo ? { ok: true } : await garantirContribuinteIcms(cliente.cpf_cnpj, { clienteNota: cliente });
+  const contribuinte = naoContribuinte ? { ok: true } : await garantirContribuinteIcms(cliente.cpf_cnpj, { clienteNota: cliente });
   if (!contribuinte.ok) {
     return falhou(
       gid,

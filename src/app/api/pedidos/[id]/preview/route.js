@@ -3,8 +3,8 @@
 // aqui.
 
 import { obterPedidoCompleto } from '@/lib/integrations/shopify';
-import { classificarPedido, extrairCnpj } from '@/lib/fiscal/classificacao';
-import { descontoDaNota, montarNotaAtacado, totalDaNota } from '@/lib/fiscal/montarNota';
+import { classificarPedido, extrairCnpj, extrairDocumentoB2B } from '@/lib/fiscal/classificacao';
+import { clienteComCpf, descontoDaNota, montarNotaAtacado, totalDaNota } from '@/lib/fiscal/montarNota';
 import { resolverIe } from '@/lib/fiscal/inscricaoEstadual';
 import { boletosPorPedido, validacoesDoPedido, registrarPreview, jaProcessado, markupDaFranquia, transportadoraDoCliente, listarTransportadoras } from '@/lib/db';
 import { lerMarkup, ehAcessorio, formatarMarkup, markupPadrao, MARKUP_FRANQUIA_ACESSORIO } from '@/lib/fiscal/markup';
@@ -66,13 +66,17 @@ export async function GET(request, { params }) {
     // 1. Pedido completo — a leitura pagina até o fim; item faltando é erro grave.
     const pedido = await obterPedidoCompleto(id);
     const classificacao = await classificarPedido(pedido);
-    const { cnpj, origem } = extrairCnpj(pedido);
+    const { cnpj } = extrairCnpj(pedido);
+    // Sem CNPJ, a nota sai para o CPF do cliente.
+    const { documento, origem } = extrairDocumentoB2B(pedido);
 
     const alertas = [];
     if (classificacao === 'outro') {
       alertas.push(
-        'Este pedido não foi identificado como atacado nem franquia (nenhum CNPJ encontrado). ' +
-          'Confira o cadastro no Shopify antes de continuar.'
+        documento
+          ? 'Cliente sem CNPJ: a nota sai para o CPF, como não contribuinte, pelo valor cobrado no Shopify.'
+          : 'Este pedido não foi identificado como atacado nem franquia (nenhum CNPJ encontrado). ' +
+              'Confira o cadastro no Shopify antes de continuar.'
       );
     }
 
@@ -351,7 +355,7 @@ export async function GET(request, { params }) {
         linhaFrete: pedido.shippingLine
           ? { title: pedido.shippingLine.title, source: pedido.shippingLine.source, code: pedido.shippingLine.code }
           : null,
-        cnpj,
+        cnpj: documento,
         origemCnpj: origem,
         metodoPagamento: metodoPagamento,
         volumePedido: volumePedido,
@@ -398,7 +402,11 @@ export async function GET(request, { params }) {
       transporteBloqueado,
       // Peso bruto que entrou na nota e de onde veio: { kg, origem, detalhe }.
       peso,
-      totalNota: totalDaNota(payload),
+      // Venda para CPF leva o desconto do pedido no rodapé: o total mostrado
+      // é o que o cliente pagou, como no varejo.
+      totalNota: clienteComCpf(clienteNota)
+        ? Number((totalDaNota(payload) - descontoDaNota(payload) + Number(payload.nota_fiscal.valor_frete ?? 0)).toFixed(2))
+        : totalDaNota(payload),
       alertas,
       jaProcessado: processado.processado,
       notaEmitida: processado.notaEmitida ?? false,

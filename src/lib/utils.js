@@ -35,6 +35,19 @@ export function cnpjValido(valor) {
   return d.endsWith(`${d1}${d2}`);
 }
 
+/** true quando o CPF tem 11 dígitos e os dígitos verificadores conferem. */
+export function cpfValido(valor) {
+  const d = somenteDigitos(valor);
+  if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+  const digito = (base) => {
+    const soma = [...base].reduce((s, c, i) => s + Number(c) * (base.length + 1 - i), 0);
+    return ((soma * 10) % 11) % 10;
+  };
+  const d1 = digito(d.slice(0, 9));
+  const d2 = digito(d.slice(0, 9) + d1);
+  return d.endsWith(`${d1}${d2}`);
+}
+
 /** Formata um número no padrão que o Tiny espera: ponto decimal, 2 casas. */
 export function valorMonetario(valor) {
   const n = Number(valor);

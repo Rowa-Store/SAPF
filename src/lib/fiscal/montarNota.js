@@ -5,7 +5,7 @@
 // chamada de rede, nenhum process.env além da natureza da operação. Assim dá
 // para testar a transformação sozinha, com exemplos/pedido-exemplo.json.
 
-import { dataBr, separarLogradouro, somenteDigitos, valorMonetario } from '../utils.js';
+import { cpfValido, dataBr, separarLogradouro, somenteDigitos, valorMonetario } from '../utils.js';
 import { extrairCnpj, extrairDocumento } from './classificacao.js';
 import { CAMPO_DESCONTO_TINY, comDesconto, descontoComMeiaNota, ehMeiaNota, montarDesconto } from './desconto.js';
 import { ehAcessorio, markupDoItem, markupPadrao, valorComMarkup } from './markup.js';
@@ -151,9 +151,13 @@ export function montarNotaAtacado(pedidoShopify, classificacao, opcoes = {}) {
   const endereco = enderecoDoCliente(pedidoShopify);
   alertas.push(...endereco.alertas);
 
-  const { cnpj } = extrairCnpj(pedidoShopify); // isso aqui não é aqui nao ein
-  if (!cnpj) {
-    alertas.push('CNPJ não localizado no pedido. A nota não pode ser criada sem ele.');
+  // Sem CNPJ, a nota sai para o CPF do cliente (pessoa física, não contribuinte).
+  const { cnpj } = extrairCnpj(pedidoShopify);
+  const cpf = cnpj ? '' : extrairDocumento(pedidoShopify).documento;
+  if (!cnpj && !cpf) {
+    alertas.push('CPF/CNPJ não localizado no pedido. A nota não pode ser criada sem ele.');
+  } else if (cpf && !cpfValido(cpf)) {
+    alertas.push(`O CPF ${cpf} não é válido — confira os dígitos. O Tiny vai recusar a nota.`);
   }
 
   // Volumes é campo da nota, não do cadastro da transportadora — sem ele o
@@ -215,8 +219,11 @@ export function montarNotaAtacado(pedidoShopify, classificacao, opcoes = {}) {
   // Desconto em dinheiro do pedido (metafield `desconto`) — abate o total da
   // nota, por isso vem antes do pagamento: as parcelas da franquia têm que
   // somar o que o cliente realmente vai pagar, não o total cheio dos itens.
+  // Venda para CPF não tem markup (sai pelo preço do Shopify), então o desconto
+  // do pedido inteiro entra aqui: sem ele a nota sairia acima do que foi pago.
+  const descontoCarrinho = cpf ? Number(pedidoShopify.currentCartDiscountAmountSet?.shopMoney?.amount ?? 0) : 0;
   const { valor: descontoPedido, alertas: alertasDesconto } = montarDesconto({
-    desconto: opcoes.desconto,
+    desconto: descontoCarrinho || opcoes.desconto,
     total: totalItens,
   });
   alertas.push(...alertasDesconto);
@@ -254,7 +261,7 @@ export function montarNotaAtacado(pedidoShopify, classificacao, opcoes = {}) {
     nota_fiscal: 
     {
       tipo: 'S', // S = saída
-      natureza_operacao: `Venda para contribuinte`,
+      natureza_operacao: NATUREZA_CONTRIBUINTE,
       frete_por_conta: 'D',
       ...frete,
       // Transporte: Correios / Sedex Contrato AG, ou a transportadora anexada
@@ -277,7 +284,7 @@ export function montarNotaAtacado(pedidoShopify, classificacao, opcoes = {}) {
       {
         nome: pedidoShopify.customer?.displayName ?? endereco.empresa ?? '',
         tipo_pessoa: 'J',
-        cpf_cnpj: cnpj,
+        cpf_cnpj: cnpj || cpf,
         // Preenchida depois pela rota do preview (ver inscricaoEstadual.js), que
         // precisa da UF já resolvida aqui e consulta Supabase/SintegrAPI.
         ie: '',
@@ -289,11 +296,46 @@ export function montarNotaAtacado(pedidoShopify, classificacao, opcoes = {}) {
     },
   };
 
-  return { payload, alertas, markup, precosVarejo, acessorios, meiaNota, descontoPedido };
+  return {
+    payload: ajustarAoDocumento(payload),
+    alertas,
+    markup,
+    precosVarejo,
+    acessorios,
+    meiaNota,
+    descontoPedido,
+  };
 }
 
-/** Natureza da operação da nota de varejo (loja online, consumidor final). */
+/** Natureza da operação da nota para cliente com CNPJ. */
+export const NATUREZA_CONTRIBUINTE = 'Venda para contribuinte';
+
+/** Natureza da operação da nota para consumidor final (varejo ou CPF). */
 export const NATUREZA_VAREJO = 'Venda de mercadorias - não contribuinte';
+
+/** O cliente da nota é pessoa física (CPF, 11 dígitos)? */
+export function clienteComCpf(cliente) {
+  return somenteDigitos(cliente?.cpf_cnpj).length === 11;
+}
+
+/**
+ * Tipo de pessoa e natureza da nota B2B conforme o documento do cliente: CPF é
+ * pessoa física e não contribuinte; CNPJ, pessoa jurídica e contribuinte. O
+ * documento pode ser trocado à mão na conferência, por isso a rota do rascunho
+ * chama de novo antes de enviar.
+ */
+export function ajustarAoDocumento(payload) {
+  const nota = payload.nota_fiscal;
+  const cpf = clienteComCpf(nota.cliente);
+  return {
+    ...payload,
+    nota_fiscal: {
+      ...nota,
+      natureza_operacao: cpf ? NATUREZA_VAREJO : NATUREZA_CONTRIBUINTE,
+      cliente: { ...nota.cliente, tipo_pessoa: cpf ? 'F' : 'J' },
+    },
+  };
+}
 
 /**
  * Nota de um pedido de varejo da loja online (tela /varejo). Diferente do
