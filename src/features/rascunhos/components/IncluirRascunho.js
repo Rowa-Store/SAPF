@@ -32,7 +32,7 @@ function descreverMarkup(markup) {
   if (!ehMarkupHibrido(markup)) return um(markup);
   return `${um(markup.acessorio)} nos acessórios + ${um(markup.vestuario)} no vestuário`;
 }
-import { OBS_PARCELA_FRETE_PIX, rotuloFormaPagamento } from '@/lib/fiscal/pagamento';
+import { OBS_PARCELA_FRETE_PIX, freteVaiPorPix, rotuloFormaPagamento } from '@/lib/fiscal/pagamento';
 import { formatarMoeda, textoEmailFranquia } from '@/lib/format';
 import { descreverPeso, resumoDoTransporte, ROTULO_ORIGEM_PESO } from '@/lib/fiscal/transporte';
 import { useIncluirRascunho } from '../hooks/useIncluirRascunho';
@@ -114,6 +114,8 @@ export default function IncluirRascunho({ params }) {
     validacoes,
     validando,
     erroValidacao,
+    podeTrocarFretePix,
+    alternarFretePix,
   } = useIncluirRascunho(id);
 
   const [saindoIndices, setSaindoIndices] = useState(() => new Set());
@@ -647,6 +649,19 @@ export default function IncluirRascunho({ params }) {
           Forma de pagamento na nota:{' '}
           {rotuloFormaPagamento(dados.payload?.nota_fiscal?.forma_pagamento)}
         </div>
+        {/* Boleto: o frete vai por PIX por padrão; desmarcar põe o frete
+            dentro do boleto, para a exceção. */}
+        {podeTrocarFretePix && (
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <input
+              type="checkbox"
+              checked={freteVaiPorPix(dados.payload.nota_fiscal)}
+              onChange={(e) => alternarFretePix(e.target.checked)}
+              disabled={enviando}
+            />
+            Frete pago por PIX (desmarque se o cliente vai pagar o frete no boleto)
+          </label>
+        )}
         {dados.payload?.nota_fiscal?.parcelas?.length > 0 && (
           <div>
             Parcelas:{' '}

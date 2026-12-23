@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { ITENS_POR_PAGINA } from '@/lib/constants';
 import { comDesconto, descontoComMeiaNota } from '@/lib/fiscal/desconto';
 import { ehMarkupHibrido, lerDescontoExtra, lerMarkup, markupDoItem, valorComMarkup } from '@/lib/fiscal/markup';
-import { recalcularParcelas } from '@/lib/fiscal/pagamento';
+import { recalcularParcelas, temBoleto, trocarFretePix } from '@/lib/fiscal/pagamento';
 import { cepDeEntrega, freteCotadoPeloShopify, freteDivergente, servicoDaFormaFrete } from '@/lib/fiscal/frete';
 import { trocarTransporte } from '@/lib/fiscal/transporte';
 
@@ -174,6 +174,19 @@ export function useIncluirRascunho(id) {
     if (!item) return;
     setItensRemovidos((atual) => atual.filter((_, idx) => idx !== indice));
     setItensEditados((atual) => [...atual, item]);
+  }
+
+  /** Caixa "frete pago por PIX": tira o frete da parcela de PIX e põe no
+   *  boleto, ou o contrário (ver trocarFretePix). Os valores das parcelas
+   *  são refeitos no envio, por recalcularParcelas. */
+  function alternarFretePix(fretePorPix) {
+    setDados((atual) => ({
+      ...atual,
+      payload: {
+        ...atual.payload,
+        nota_fiscal: trocarFretePix(atual.payload.nota_fiscal, { classificacao: atual.classificacao, fretePorPix }),
+      },
+    }));
   }
 
   async function confirmarInclusao() {
@@ -398,8 +411,19 @@ export function useIncluirRascunho(id) {
   const podeMarcarBoleto =
     carregado && Boolean(dados.notaEmitida || emissao) && Boolean(dados.boleto) && !dados.boleto.pelaForma;
 
+  // A caixa do frete por PIX só aparece em nota de boleto com frete, antes
+  // de o rascunho ir para o Tiny.
+  const podeTrocarFretePix =
+    carregado &&
+    !resultado &&
+    !dados.notaEmitida &&
+    temBoleto(dados.payload?.nota_fiscal) &&
+    Number(dados.payload?.nota_fiscal?.valor_frete ?? 0) > 0;
+
   return {
     dados,
+    podeTrocarFretePix,
+    alternarFretePix,
     erroCarregamento,
     pagina,
     setPagina,

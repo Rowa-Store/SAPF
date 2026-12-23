@@ -2,22 +2,26 @@
 //
 // Regra de negócio combinada:
 //
-//   - FRANQUIA pagando com BOLETO: a nota não vai como boleto. Vai como
+//   - FRANQUIA pagando com BOLETO (frete no boleto): a nota não vai como boleto. Vai como
 //     "múltiplas formas de pagamento" (`multiplas`) e leva 3 parcelas, com
 //     vencimento em 30, 45 e 60 dias contados da data de emissão.
-//   - ATACADO pagando com BOLETO: a nota leva `boleto_bancario`, sem parcelas.
+//   - ATACADO pagando com BOLETO (frete no boleto, ou sem frete): a nota leva `boleto_bancario`, sem parcelas.
 //   - PIX (atacado ou franquia): a nota leva `pix`, sem parcelas.
-//   - BOLETO + PIX DO FRETE ("Boleto + Pix (frete)"), atacado ou franquia: os
-//     boletos cobram só a mercadoria e o frete é pago à parte, por PIX. A nota
-//     vai como `multiplas` com uma parcela a mais, de dia 0, só com o frete
-//     (marcada na `obs`), antes das parcelas de boleto — as 3 de 30/45/60 da
-//     franquia, ou a única de ATACADO_PRAZO_BOLETO dias do atacado.
+//   - BOLETO + PIX DO FRETE — o PADRÃO de todo boleto com frete, atacado ou
+//     franquia: quem paga com boleto quase sempre paga o frete à parte, por
+//     PIX. Os boletos cobram só a mercadoria e a nota vai como `multiplas` com
+//     uma parcela a mais, de dia 0, só com o frete (marcada na `obs`), antes
+//     das parcelas de boleto — as 3 de 30/45/60 da franquia, ou a única de
+//     ATACADO_PRAZO_BOLETO dias do atacado. A exceção (frete dentro do
+//     boleto, regras abaixo) vem do metafield ("Boleto com frete", "frete no
+//     boleto") ou da caixa "frete pago por PIX" da tela do rascunho
+//     (trocarFretePix).
 //
 // As parcelas têm que somar o TOTAL DA NOTA (itens − desconto + frete).
 // Quando não somam, o Tiny joga fora os valores enviados e refaz as parcelas
 // pela "condição de pagamento" sobre o total — foi o que aconteceu na NF
 // 24807, cujos boletos saíram com o frete dentro. Por isso, no boleto sem PIX
-// o frete entra nas parcelas de boleto.
+// do frete o frete entra nas parcelas de boleto.
 //   - Qualquer outra forma de pagamento (cartão, transferência...), forma
 //     misturada ("Cartão + Pix") ou metafield vazio: a nota vai SEM
 //     `forma_pagamento`, para ser preenchida lá dentro do Tiny.
@@ -159,10 +163,14 @@ function soPix(textoShopify) {
   return formaDePagamentoTiny(resto) === '' && !/cart[ao]+/.test(resto);
 }
 
-/** "Boleto + Pix (frete)": boleto e PIX no mesmo texto. */
-function boletoComPix(textoShopify) {
+/**
+ * O frete vai dentro do boleto? Só quando o metafield diz ("Boleto com frete",
+ * "Frete no boleto") — o padrão do boleto é o frete por PIX. "Boleto + Pix
+ * (frete)" fala de frete mas tem PIX, então não é exceção.
+ */
+function freteNoBoletoPeloTexto(textoShopify) {
   const texto = normalizar(textoShopify);
-  return /boleto/.test(texto) && /\bpix\b/.test(texto);
+  return /boleto/.test(texto) && /frete/.test(texto) && !/\bpix\b/.test(texto);
 }
 
 /** dd/mm/aaaa de `dias` dias depois da data base (ISO), ou de hoje — o dia
@@ -233,22 +241,22 @@ function pagamentoParcelado(parcelas) {
  * @param {number} [opcoes.total] total dos itens da nota, já sem o desconto
  * @param {number} [opcoes.frete] valor do frete da nota
  * @param {string} [opcoes.cnpj] CNPJ do cliente (só dígitos) — ver CNPJS_SO_PIX
+ * @param {boolean} [opcoes.fretePorPix] boleto: o frete vai por PIX, numa
+ *   parcela à parte? Sem ele, sim — a não ser que o metafield diga que o
+ *   frete vai no boleto.
  * @returns {{ pagamento: object, alertas: string[] }} `pagamento` já pronto
  *   para entrar em `nota_fiscal` — vem vazio sempre que o pagamento não é
  *   boleto nem PIX, porque só esses dois são enviados ao Tiny.
  */
-export function montarPagamento({ classificacao, metodoPagamento, dataBaseIso, total = 0, frete = 0, cnpj }) {
+export function montarPagamento({ classificacao, metodoPagamento, dataBaseIso, total = 0, frete = 0, cnpj, fretePorPix }) {
   const alertas = [];
   if (pagaSoPix(cnpj)) {
     alertas.push('Cliente paga sempre por PIX: a nota vai como PIX, sem parcelas.');
     return { pagamento: { forma_pagamento: FORMA_PIX }, alertas };
   }
   const forma = formaDePagamentoTiny(metodoPagamento);
-  const fretePix = forma === FORMA_BOLETO && boletoComPix(metodoPagamento) && frete > 0 ? frete : 0;
-
-  if (forma === FORMA_BOLETO && boletoComPix(metodoPagamento) && !fretePix) {
-    alertas.push('Boleto + PIX sem frete no pedido: a nota vai só com os boletos.');
-  }
+  const comPix = fretePorPix ?? !freteNoBoletoPeloTexto(metodoPagamento);
+  const fretePix = forma === FORMA_BOLETO && comPix && frete > 0 ? frete : 0;
 
   if (fretePix && classificacao !== 'franquia') {
     alertas.push(
@@ -295,6 +303,34 @@ export function montarPagamento({ classificacao, metodoPagamento, dataBaseIso, t
 
   // Fora do boleto e do PIX não vai nada: nem o código traduzido, nem um palpite.
   return { pagamento: {}, alertas };
+}
+
+/**
+ * Troca, na nota já montada, o frete entre a parcela de PIX e o boleto — a
+ * caixa "frete pago por PIX" da tela do rascunho, para a exceção rara em que
+ * o cliente de boleto paga o frete no boleto (ou o contrário). Só mexe em nota
+ * de boleto com frete; as outras voltam como vieram. Os valores das parcelas
+ * saem zerados aqui: recalcularParcelas, chamada no envio, preenche a partir
+ * do total da nota.
+ */
+export function trocarFretePix(notaFiscal, { classificacao, fretePorPix }) {
+  if (!temBoleto(notaFiscal)) return notaFiscal;
+  const frete = Number(notaFiscal.valor_frete ?? 0) || 0;
+  if (!(frete > 0)) return notaFiscal;
+  const { forma_pagamento, condicao_pagamento, parcelas, ...resto } = notaFiscal;
+  const { pagamento } = montarPagamento({ classificacao, metodoPagamento: 'Boleto', frete, fretePorPix });
+  return { ...resto, ...pagamento };
+}
+
+/** A nota é de boleto (boleto simples, ou múltiplas com parcelas de boleto)? */
+export function temBoleto(notaFiscal) {
+  if (notaFiscal?.forma_pagamento === FORMA_BOLETO) return true;
+  return notaFiscal?.forma_pagamento === FORMA_MULTIPLAS && Array.isArray(notaFiscal.parcelas) && notaFiscal.parcelas.length > 0;
+}
+
+/** O frete da nota vai na parcela de PIX? */
+export function freteVaiPorPix(notaFiscal) {
+  return Array.isArray(notaFiscal?.parcelas) && notaFiscal.parcelas.some(ehParcelaDoFretePix);
 }
 
 /**
